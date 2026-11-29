@@ -1,0 +1,57 @@
+# Environment & secrets
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+venv/
+.venv/
+
+# Runtime generated
+*.sqlite*
+data/*.sqlite*
+data/previews/
+data/gemini_chrome_profile/
+data/gemini_session/
+data/aikepu_history.json
+data/aikepu_history.json.tmp
+assets/*
+!assets/default_aikepu_cover.png
+!assets/default_daily_cover.png
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Dev artifacts
+scratch/
+.codegraph/
+
+deploy_pack/
+# Superpowers brainstorm & plan scratch directories
+.superpowers/
+
+# Private deploy script & runtime customization outputs
+deploy_to_server.py
+data/profile.json
+data/knowledge_trees/_active.txt
+data/markdown/transformer_attention_*.md
+
+# Account-scoped delivery recovery and local skill history coordination
+.autowechat_state/
+.agents/
+.claude/
+data/delivery_receipts/
+data/cache/
+data/markdown/*.md
+!data/markdown/sample_article_with_placeholders.md
+data/review_locks/
+data/qwen_image_quota.json

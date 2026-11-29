@@ -1,0 +1,29 @@
+# Render Blueprint — AutoWeChat 云端部署
+# 文档: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: autowechat
+    runtime: docker
+    repo: https://github.com/Chain813/wechat-automatic-publisher
+    branch: main
+    plan: free
+    healthCheckPath: /api/status
+    envVars:
+      - key: CLOUD_MODE
+        value: "1"
+      - key: SD_ENABLED
+        value: "False"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: WECHAT_APP_ID
+        sync: false
+      - key: WECHAT_APP_SECRET
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: DASHSCOPE_API_KEY
+        sync: false
+      - key: WEBUI_TOKEN
+        sync: false
+    autoDeploy: true
