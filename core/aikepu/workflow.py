@@ -48,7 +48,7 @@ def _generate_article_assets(topic_info, publisher):
 
     print("\n🎨 正在执行排版优化与图表渲染...")
     final_html, review_data = process_article_content(
-        article_text, publisher, use_ai_first=False, skip_photo_images=True
+        article_text, publisher, skip_photo_images=True, nano_banana_diagrams=True
     )
     check_cancelled()
     if not final_html:

@@ -397,12 +397,12 @@ def _generate_section(title, diff_label, opt_section, prev_tail, section_index, 
 0. **真实性要求**：必须保证数据、技术公式和概念的真实性，绝对不允许胡编乱造和无事实依据的臆测。
 1. **本节字数要求 ≥ {min_words} 字。** 必须极其详实、生动、层层递进。内容复杂的部分要不惜篇幅讲透。
 2. 必须以 `## {sec_title}` 作为本节的开头。
-3. **高密度配图与图表**：每节必须包含 2-3 个配图/图表占位符，保持全篇极高的视觉丰富度。
+3. **按需图解**：仅在图能说明流程、层级或公式时插入图表占位符，每节最多 1 个。
 4. 必须包含至少 2 个 `> ` 引用段落（金句、要点、注意事项），且单次 `> ` 引用字数严格限制在 50-100 字（绝对禁止超过 150 字，微信规定单次引用不得超过 300 字）。
 5. 难度匹配 {diff_label}。如果是入门，大量使用类比；如果是进阶，深入技术细节。
 6. (如果指令中要求写代码) 给出带详细注释的 Python 代码，单段控制在 15 行内（代码仅用于实际算法演示，严禁使用 Python 代码去画图/绘图）。
 7. 不要写任何"欢迎点赞关注"的废话，只输出纯 Markdown 正文。
-8. **纯占位符化与统一风格前缀**：禁止使用 Python 代码绘图，统一使用 `【此处绘制图表：【统一视觉风格：3D Isometric Glassmorphism, futuristic dark slate background, neon gradient blue and purple lighting, tech infographic style, ultra-clean UI, 16:9 aspect ratio】 | 画面描述】` 格式的纯占位符，方便提取提示词人工生图。
+8. **图表占位符**：架构图用 `【此处绘制架构图：短标题｜各层组件及其连接方向】`，流程图用 `【此处绘制流程图：短标题｜步骤一 → 步骤二 → 步骤三】`。只写正文已说明的节点和关系，直接给出节点短标签。公式和对比用 `【此处绘制图表：短标题｜公式或对比要点】`。不添加视觉风格前缀或嵌套括号。
 9. **扫读强化与逻辑加粗**：每段必须包含 1-2 处加粗（`**重点内容**`）。必须**重点加粗逻辑连贯的关键节点**（包括：技术因果链条如 **“正因为梯度降到了 0，深层网络才彻底停止更新”**、逻辑转折如 **“但这种设计带来了一个致命隐患：…”** 以及核心概念结论），让读者扫读加粗文字即可串联起推导脉络。
 """
 
@@ -501,7 +501,7 @@ def generate_aikepu_article(topic_info):
 
     final_article = "\n\n".join(full_article)
 
-    # 强制清理可能误输出的普通照片配图占位符，落实“科普长文主要以图表为主，避免AI生图”的原则
+    # 科普正文的配图只保留图表占位符。
     final_article = re.sub(r"【\s*此处插入配图\s*[：:]\s*.*?\s*】", "", final_article)
 
     final_article += f"\n\n{ARTICLE_SIGNATURE}"
@@ -510,7 +510,7 @@ def generate_aikepu_article(topic_info):
     word_count = len(final_article.replace(" ", "").replace("\n", ""))
     heading_count = final_article.count("## ")
     quote_count = final_article.count("> ")
-    diagram_placeholders = final_article.count("【此处绘制图表：")
+    diagram_placeholders = len(re.findall(r"【\s*此处绘制(?:图表|架构图|流程图)\s*[：:]", final_article))
 
     print("\n📝 AI科普长文生成报告:")
     print(f"   标题: {title}")

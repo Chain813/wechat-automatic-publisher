@@ -1262,9 +1262,20 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
     if not _reserve_qwen_daily_quota(1):
         return None
 
-    model = _get_active_gemini_model()
-    aspect_ratio = _resolve_gemini_aspect_ratio(purpose)
-    image_size = (getattr(config, "GEMINI_IMAGE_SIZE", "1K") or "1K").strip().upper()
+    if purpose == "diagram":
+        model, aspect_ratio, image_size = "gemini-nano-banana-2.1", "4:3", "1K"
+        prompt = (
+            "生成一张用于微信公众号正文的中文技术结构图。纯白背景，深灰文字，靛蓝细线，平面编辑插图。"
+            "按阅读顺序排列，优先用自上而下的单主轴，架构按层对齐。保留简短、清晰的大字号节点标签，"
+            "每层留足空白，箭头方向严格服从描述，支线并行且避免交叉。准确保留术语，不补造组件或关系。"
+            "禁用渐变、霓虹、3D、阴影、英文副标题、水印、图例和装饰。画面占满但边缘保留安全距。\n"
+            f"图表内容：{keyword}"
+        )
+    else:
+        model = _get_active_gemini_model()
+        aspect_ratio = _resolve_gemini_aspect_ratio(purpose)
+        image_size = (getattr(config, "GEMINI_IMAGE_SIZE", "1K") or "1K").strip().upper()
+        prompt = _build_editorial_prompt_for_purpose(keyword, purpose=purpose)
     if image_size not in ("1K", "2K", "4K"):
         image_size = "1K"
     timeout = int(getattr(config, "GEMINI_IMAGE_TIMEOUT", 120) or 120)
@@ -1272,7 +1283,6 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
         model, getattr(config, "GEMINI_IMAGE_THINKING_LEVEL", "minimal")
     )
 
-    prompt = _build_editorial_prompt_for_purpose(keyword, purpose=purpose)
     logger.info("  [Gemini Prompt] (model={}, ratio={}, size={}) {}", model, aspect_ratio, image_size, prompt[:130])
 
     service_url = (getattr(config, "GEMINI_IMAGE_SERVICE_URL", "") or "").strip()
@@ -1342,6 +1352,11 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
     if not path:
         logger.warning("  Gemini 返回 HTTP 200 但未提取到有效图片")
     return path
+
+
+def generate_nano_banana_diagram(brief, target_dir):
+    """Render one article diagram using the shared Gemini transport and quota."""
+    return _try_gemini_image_gen(brief, target_dir, purpose="diagram")
 
 
 def _try_gemini_image_redraw(image_path, instruction, target_dir, width=900, height=500):

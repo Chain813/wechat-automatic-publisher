@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 体系连载正文的架构图与流程图使用 Nano Banana 2.1 生成 4:3 浅色图解。生成和上传失败时使用本地卡片，复用既有单篇和每日生图配额。
+
 ### 接入 Google Gemini Nano Banana 2.1 生图与密钥隔离架构
 
 - **Google 最新生图引擎与微信精准比例适配**：`config.py` 与 `utils/image_handler.py` 接入 `gemini-nano-banana-2.1`（正文默认 `16:9` 1K `1376x768`，独立封面 `21:9` 1K `1584x672`），通过 WebUI 设置中心与 `/api/config` 支持热切换 `gemini-nano-banana-2.1` / `gemini-3.1-flash-lite-image` / `gemini-3-pro-image` / `qwen-image-3.0`，并保留 `Gemini -> Qwen-Image-3.0 -> 本地 Pillow 矢量卡片` 自动降级及每日付费额度硬熔断。

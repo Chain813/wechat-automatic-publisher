@@ -30,6 +30,67 @@ class TestArticleStyling(unittest.TestCase):
     def setUp(self):
         self.publisher = DummyPublisher()
 
+    def test_nano_banana_diagrams_keep_formula_and_over_budget_slots_local(self):
+        article = (
+            "## 原理\n\n"
+            "【此处绘制图表：梯度下降公式｜学习率控制步长】\n\n"
+            "【此处绘制架构图：检索架构｜用户 → 检索器 → 文档库】\n\n"
+            "【此处绘制流程图：排序流程｜候选 → 打分】"
+        )
+        with patch("config.MAX_AI_IMAGES_PER_ARTICLE", 1), patch(
+            "utils.image_handler._try_gemini_image_gen", return_value="diagram.jpg"
+        ) as generate:
+            html, stats = process_article_content(
+                article, self.publisher, skip_photo_images=True, nano_banana_diagrams=True
+            )
+
+        generate.assert_called_once()
+        self.assertIn("用户 → 检索器 → 文档库", generate.call_args.args[0])
+        self.assertEqual(generate.call_args.kwargs["purpose"], "diagram")
+        self.assertIn("AI 示意图", html)
+        self.assertIn("学习率控制步长", html)
+        self.assertIn("排序流程", html)
+        self.assertEqual(stats["image_count"], 1)
+
+    def test_nano_banana_diagram_failure_uses_card_and_strips_legacy_prompt(self):
+        article = (
+            "## 原理\n\n"
+            "【此处绘制图表：【统一视觉风格：3D Isometric Glassmorphism】 | "
+            "计算架构图｜请求 → 网关】"
+        )
+        with patch("config.MAX_AI_IMAGES_PER_ARTICLE", 1), patch(
+            "utils.image_handler._try_gemini_image_gen", return_value=None
+        ) as generate:
+            html, stats = process_article_content(
+                article, self.publisher, skip_photo_images=True, nano_banana_diagrams=True
+            )
+
+        generate.assert_called_once()
+        self.assertIn("请求 → 网关", generate.call_args.args[0])
+        self.assertNotIn("Glassmorphism", html)
+        self.assertIn("计算架构图", html)
+        self.assertEqual(stats["image_count"], 0)
+
+    def test_nano_banana_diagram_sends_dedicated_prompt_and_image_format(self):
+        from utils.image_handler import generate_nano_banana_diagram
+
+        with patch("config.IMAGE_GEN_MODEL", "qwen-image-3.0"), patch(
+            "config.GEMINI_IMAGE_SIZE", "4K"
+        ), patch("config.GEMINI_IMAGE_SERVICE_URL", "https://example.test/generate"), patch(
+            "utils.image_handler._reserve_qwen_daily_quota", return_value=True
+        ) as reserve, patch(
+            "utils.image_handler._gemini_service_post", return_value=(200, "image/jpeg", b"test")
+        ) as post, patch("utils.image_handler._save_verified_image_bytes", return_value="diagram.jpg"):
+            self.assertEqual(generate_nano_banana_diagram("检索器 → 文档库", "assets"), "diagram.jpg")
+
+        reserve.assert_called_once_with(1)
+        payload = post.call_args.args[0]
+        self.assertEqual(payload["model"], "gemini-nano-banana-2.1")
+        self.assertEqual(payload["aspect_ratio"], "4:3")
+        self.assertEqual(payload["image_size"], "1K")
+        self.assertIn("中文技术结构图", payload["prompt"])
+        self.assertIn("检索器 → 文档库", payload["prompt"])
+
     # -------------------------------------------------------------
     # 1. 微光引用容器语法映射 (_render_custom_callouts) 测试
     # -------------------------------------------------------------

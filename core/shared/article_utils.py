@@ -4,6 +4,7 @@ import time
 from html import escape, unescape
 from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
+from tempfile import TemporaryDirectory
 import markdown
 import requests
 from loguru import logger
@@ -11,6 +12,7 @@ from loguru import logger
 import config
 from config import BRAND_NAME, WECHAT_TITLE_MAX_LEN, ASSET_RETENTION_DAYS
 from core.shared.llm import filter_sensitive
+from core.shared.runtime import WorkflowCancelled, check_cancelled
 
 PLACEHOLDER_PATTERN = re.compile(r"【\s*此处插入配图\s*[：:]\s*(.*?)\s*】")
 GITHUB_IMAGE_PATTERN = re.compile(r"【\s*GITHUB配图\s*[：:]\s*(https?://.*?)\s*】")
@@ -615,7 +617,8 @@ def render_structured_info_card(raw_brief: str, header_title: str = "📊 核心
 
 
 def process_article_content(article_text, publisher, use_ai_first=False, skip_photo_images=False,
-                            generate_diagrams=False, *, cover_title=None, github_sources=None):
+                            generate_diagrams=False, *, cover_title=None, github_sources=None,
+                            nano_banana_diagrams=False):
     from core.shared.runtime import check_cancelled
     check_cancelled()
     if not article_text:
@@ -679,6 +682,12 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
             cleaned = PLACEHOLDER_PATTERN.sub('', cleaned)
         # 同时清除 GitHub 配图占位符（科普长文不需要）
         cleaned = GITHUB_IMAGE_PATTERN.sub('', cleaned)
+
+    if nano_banana_diagrams:
+        cleaned = re.sub(
+            r'(【\s*此处绘制图表\s*[：:])\s*【统一视觉风格[：:][^】\n]*】\s*[|｜]\s*',
+            r'\1', cleaned,
+        )
 
     placeholders = _extract_image_placeholders(cleaned)
     placeholder_contexts = _extract_placeholder_contexts(cleaned)
@@ -827,9 +836,35 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
         if card_matches:
             logger.info("  已将 {} 个图表占位符替换为微光高亮分析卡片", len(card_matches))
 
+        # Photo-enabled workflows already manage their own per-article image budget.
+        diagram_budget = max(0, config.MAX_AI_IMAGES_PER_ARTICLE) if nano_banana_diagrams and skip_photo_images else 0
+
         def _format_diagram_card(match):
+            nonlocal diagram_budget, image_count
             full_tag = match.group(0)
             desc = match.group(1).strip()
+            label = re.split(r'[：:]', full_tag, maxsplit=1)[0]
+            brief = unescape(re.sub(r'<[^>]+>', '', desc)).strip()
+            heading = re.split(r'[｜|]', brief, maxsplit=1)[0]
+            if diagram_budget and brief and re.search(r'架构图|流程图|逻辑图', label + heading):
+                from utils.image_handler import generate_nano_banana_diagram
+
+                check_cancelled()
+                diagram_budget -= 1
+                try:
+                    with TemporaryDirectory(prefix="wechat-diagram-") as directory:
+                        path = generate_nano_banana_diagram(brief, directory)
+                        check_cancelled()
+                        url = publisher.upload_news_image(path) if path else None
+                    if url:
+                        image_count += 1
+                        caption = '<p style="text-align:center;font-size:12px;color:#64748b;">AI 示意图</p>'
+                        return image_html(url, caption)
+                except WorkflowCancelled:
+                    raise
+                except Exception as exc:
+                    logger.warning("  Nano Banana 结构图生成或上传失败: {}", exc)
+
             if "流程" in full_tag:
                 title = "📊 核心业务流程拆解"
             elif "架构" in full_tag:
