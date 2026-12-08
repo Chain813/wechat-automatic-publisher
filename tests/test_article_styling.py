@@ -71,6 +71,27 @@ class TestArticleStyling(unittest.TestCase):
         self.assertIn("计算架构图", html)
         self.assertEqual(stats["image_count"], 0)
 
+    def test_diagram_placeholder_preserves_inner_ascii_brackets_without_leaking_tail(self):
+        article = (
+            "## 原理\n\n"
+            "【此处绘制流程图：三步冒充接管端口｜纯 IPv6 socket 绑定 [::]:P 成为缓存代表 → "
+            "双栈 socket 绑定 [::]:P 被放行 → 逐网卡收走全部连接】"
+        )
+        with patch("config.MAX_AI_IMAGES_PER_ARTICLE", 1), patch(
+            "utils.image_handler._try_gemini_image_gen", return_value="diagram.jpg"
+        ) as generate:
+            html, stats = process_article_content(
+                article, self.publisher, skip_photo_images=True, nano_banana_diagrams=True
+            )
+
+        generate.assert_called_once()
+        prompt_brief = generate.call_args.args[0]
+        self.assertIn("绑定 [::]:P 成为缓存代表", prompt_brief)
+        self.assertIn("逐网卡收走全部连接", prompt_brief)
+        self.assertNotIn("成为缓存代表", html)
+        self.assertNotIn("】", html)
+        self.assertEqual(stats["image_count"], 1)
+
     def test_nano_banana_diagram_sends_dedicated_prompt_and_image_format(self):
         from utils.image_handler import generate_nano_banana_diagram
 

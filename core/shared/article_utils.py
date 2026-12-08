@@ -726,8 +726,12 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
 
     html_body = markdown.markdown(cleaned, extensions=["fenced_code", "tables", "sane_lists"])
 
-    # 更加鲁棒地移除占位符周围的 P 标签（兼容带 class/style 属性的 p 标签及多行嵌套）
-    CARD_REGEX_PATTERN = r'[【\[]\s*(?:此处绘制图表|此处插入配图|此处绘制架构图|此处绘制流程图|此处绘制示意图|此处绘制逻辑图|此处绘制|配图|图表|图片|插图|Chart|Diagram|Image)[^：:\n\]】]*[：:]?\s*(.*?)\s*[】\]]'
+    # 更加鲁棒地移除占位符周围的 P 标签（配对匹配中文【】与英文[]，避免 [::] 等内嵌方括号提前截断）
+    _CARD_KINDS = r'(?:此处绘制图表|此处插入配图|此处绘制架构图|此处绘制流程图|此处绘制示意图|此处绘制逻辑图|此处绘制|配图|图表|图片|插图|Chart|Diagram|Image)'
+    CARD_REGEX_PATTERN = (
+        rf'(?:【\s*{_CARD_KINDS}[^：:\n】]*[：:]?\s*[^】]*?\s*】'
+        rf'|\[\s*{_CARD_KINDS}[^：:\n\]]*[：:]?\s*[^\]]*?\s*\])'
+    )
 
     html_body = re.sub(
         r'<p[^>]*>\s*(' + CARD_REGEX_PATTERN + r')\s*</p>',
@@ -843,9 +847,11 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
         except Exception as e:
             logger.warning("  图表生成失败: {}", e)
     else:
-        # 当关闭自动代码绘图时，将【此处绘制图表：...】及变体转为优雅的「高亮分析卡片」
+        # 当关闭自动代码绘图时，将【此处绘制图表：...】及变体转为优雅的「高亮分析卡片」（配对括号防 [::] 截断）
+        _DIAGRAM_KINDS = r'(?:此处绘制图表|此处绘制架构图|此处绘制流程图|此处绘制示意图|此处绘制逻辑图|此处绘制|图表|架构图|流程图|Chart|Diagram)'
         DIAGRAM_CARD_PATTERN = re.compile(
-            r'[【\[]\s*(?:此处绘制图表|此处绘制架构图|此处绘制流程图|此处绘制示意图|此处绘制逻辑图|此处绘制|图表|架构图|流程图|Chart|Diagram)[^：:\n\]】]*[：:]?\s*(.*?)\s*[】\]]',
+            rf'(?:【\s*{_DIAGRAM_KINDS}[^：:\n】]*[：:]?\s*(?P<cn>[^】]*?)\s*】'
+            rf'|\[\s*{_DIAGRAM_KINDS}[^：:\n\]]*[：:]?\s*(?P<en>[^\]]*?)\s*\])',
             flags=re.DOTALL
         )
         card_matches = DIAGRAM_CARD_PATTERN.findall(html_body)
@@ -859,7 +865,7 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
         def _format_diagram_card(match):
             nonlocal diagram_budget, image_count
             full_tag = match.group(0)
-            desc = match.group(1).strip()
+            desc = (match.group("cn") if match.group("cn") is not None else match.group("en")).strip()
             label = re.split(r'[：:]', full_tag, maxsplit=1)[0]
             brief = unescape(re.sub(r'<[^>]+>', '', desc)).strip()
             heading = re.split(r'[｜|]', brief, maxsplit=1)[0]
