@@ -9,6 +9,7 @@ from loguru import logger
 import config
 from core.shared.runtime import WorkflowCancelled, check_cancelled
 from utils.image_handler import download_image, generate_default_cover, is_qwen_quota_exhausted, label_ai_cover, qwen_prompt_context
+from utils.image_handler import generate_jiyan_cover
 from utils.source_photos import find_source_photo, prepare_photo_cover
 
 
@@ -108,10 +109,12 @@ def _select_images(slots, directory, use_ai_first, cover_title="", section_conte
     return images, overflow_indices
 
 
-def _upload_cover(path, directory, publisher, *, generated):
+def _upload_cover(path, directory, publisher, *, generated, brand=None):
     try:
         cover_path = prepare_photo_cover(path, directory)
-        if generated:
+        if brand:
+            label_ai_cover(cover_path, brand=brand)
+        elif generated:
             label_ai_cover(cover_path)
         return publisher.upload_image(cover_path)
     except WorkflowCancelled:
@@ -149,6 +152,20 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
 
     with TemporaryDirectory(prefix="wechat-photos-") as temp:
         directory = Path(temp)
+        if use_ai_first and cover_title and eff_max_ai:
+            check_cancelled()
+            eff_max_ai -= 1
+            visual_hint = keywords[0] if keywords else ""
+            brief = "｜".join(part for part in (cover_title, visual_hint) if part)
+            try:
+                cover = generate_jiyan_cover(brief, directory)
+                check_cancelled()
+                if cover:
+                    thumb_id = _upload_cover(cover, directory, publisher, generated=True, brand="极研")
+            except WorkflowCancelled:
+                raise
+            except Exception as exc:
+                logger.warning("极研封面生成失败：{}", exc)
         images, overflow_indices = _select_images(
             slots,
             directory,

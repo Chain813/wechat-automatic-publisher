@@ -7,6 +7,28 @@ from PIL import Image
 from core.shared.article_utils import process_article_content
 
 
+def test_ai_first_article_uses_cover_api_within_shared_budget(tmp_path):
+    from core.shared import article_photos
+
+    cover = tmp_path / "cover.jpg"
+    Image.new("RGB", (1584, 672), "white").save(cover)
+    publisher = Mock()
+    publisher.upload_image.return_value = "brand-cover"
+    article = "正文。\n\n【此处插入配图：检索｜提问 → 资料 → 回答】"
+    with patch("config.MAX_AI_IMAGES_PER_ARTICLE", 1), patch.object(
+        article_photos, "generate_jiyan_cover", return_value=str(cover), create=True
+    ) as generate, patch.object(article_photos, "download_image", return_value=None) as body_generate:
+        body, stats = process_article_content(article, publisher, cover_title="检索为何出错", use_ai_first=True)
+
+    generate.assert_called_once()
+    assert "检索为何出错" in generate.call_args.args[0]
+    body_generate.assert_not_called()
+    publisher.upload_image.assert_called_once()
+    assert stats["thumb_id"] == "brand-cover"
+    assert stats["image_count"] == 0
+    assert "提问" in body
+
+
 def test_photo_slots_credit_the_original_work_and_reuse_cover():
     from core.shared import article_photos
 

@@ -1276,6 +1276,17 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
             "严禁补造节点、步骤、数值或关系。画面保持平面浅色，去掉霓虹、玻璃质感、阴影和密集小字。\n"
             f"图表内容：{keyword}"
         )
+    elif purpose == "jiyan_cover":
+        model, aspect_ratio, image_size = "gemini-nano-banana-2.1", "21:9", "1K"
+        prompt = (
+            "为极研公众号制作一幅21:9技术杂志封面插画。冷白 #F8F9FB 为底，靛蓝 #4F5BD5 为主色，"
+            "辅以 #EEF2FF 和深墨色细线。用一个与文章直接相关的物件或技术场景，表现其中最有辨识度的动作。"
+            "设计成完整的编辑插画：连贯的场景、鲜明的主次、可辨别的前后层次。用局部剖面、纸张切面或"
+            "结构细节解释主题；仅在它能解释动作时使用。主场景集中在中央，缩成方形列表缩略图时仍能辨认。"
+            "左上角保留干净背景供后期加栏目签，底部预留识别标记空间。画面内不写任何文字、数字、Logo 或水印。"
+            "避免流程框、图标拼贴、套用机器人形象、霓虹特效和塑料质感。\n"
+            f"文章主题与封面线索：{keyword}"
+        )
     else:
         model = _get_active_gemini_model()
         aspect_ratio = _resolve_gemini_aspect_ratio(purpose)
@@ -1362,6 +1373,11 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
 def generate_nano_banana_diagram(brief, target_dir):
     """Render one article diagram using the shared Gemini transport and quota."""
     return _try_gemini_image_gen(brief, target_dir, purpose="diagram")
+
+
+def generate_jiyan_cover(brief, target_dir):
+    """Generate 21:9 JiYan cover art using the shared Gemini transport and quota."""
+    return _try_gemini_image_gen(brief, target_dir, purpose="jiyan_cover")
 
 
 def _try_gemini_image_redraw(image_path, instruction, target_dir, width=900, height=500):
@@ -1687,7 +1703,7 @@ def _chinese_cover_font(size):
     return None
 
 
-def label_ai_cover(image_path):
+def label_ai_cover(image_path, *, brand=None):
     """把标识写入封面像素，单独展示缩略图时也能识别。"""
     label = "AI 示意图"
     font = _chinese_cover_font(22)
@@ -1700,6 +1716,16 @@ def label_ai_cover(image_path):
     left, top, right, bottom = draw.textbbox((x, y), label, font=font, anchor="mm")
     draw.rounded_rectangle((left - 11, top - 6, right + 11, bottom + 6), radius=6, fill="#27303d")
     draw.text((x, y), label, font=font, anchor="mm", fill="white")
+    if brand:
+        brand_size = max(24, cover.width // 32)
+        brand_font = _chinese_cover_font(brand_size) or font
+        left, top = cover.width // 20, cover.height // 9
+        text_width = draw.textlength(brand, font=brand_font)
+        draw.rounded_rectangle(
+            (left, top, left + 52 + text_width, top + brand_size + 16), radius=7, fill="#F8F9FB"
+        )
+        draw.rounded_rectangle((left + 10, top + brand_size // 2 + 6, left + 32, top + brand_size // 2 + 10), radius=2, fill="#4F5BD5")
+        draw.text((left + 42, top + (brand_size + 16) // 2), brand, font=brand_font, anchor="lm", fill="#0C0D0E")
     cover.save(image_path, "JPEG", quality=90)
 
 
