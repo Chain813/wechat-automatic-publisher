@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 - 体系连载正文的架构图与流程图使用 Nano Banana 2.1 生成 4:3 浅色图解。生成和上传失败时使用本地卡片，复用既有单篇和每日生图配额。
+- 结构图采用极研「原理图解」的冷白靛蓝版式，按主题绘制关键机制、流程路径或架构分区。
 
 ### 接入 Google Gemini Nano Banana 2.1 生图与密钥隔离架构
 

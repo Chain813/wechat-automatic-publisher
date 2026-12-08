@@ -89,6 +89,10 @@ class TestArticleStyling(unittest.TestCase):
         self.assertEqual(payload["aspect_ratio"], "4:3")
         self.assertEqual(payload["image_size"], "1K")
         self.assertIn("中文技术结构图", payload["prompt"])
+        self.assertIn("#4F5BD5", payload["prompt"])
+        self.assertIn("短靛蓝导线", payload["prompt"])
+        self.assertIn("技术剖面", payload["prompt"])
+        self.assertIn("避免整齐重复的方框", payload["prompt"])
         self.assertIn("检索器 → 文档库", payload["prompt"])
 
     # -------------------------------------------------------------
