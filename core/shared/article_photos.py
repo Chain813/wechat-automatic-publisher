@@ -9,7 +9,7 @@ from loguru import logger
 import config
 from core.shared.runtime import WorkflowCancelled, check_cancelled
 from utils.image_handler import download_image, generate_default_cover, is_qwen_quota_exhausted, label_ai_cover, qwen_prompt_context
-from utils.image_handler import generate_jiyan_cover
+from utils.image_handler import generate_jiyan_cover, generate_textless_cover
 from utils.source_photos import find_source_photo, prepare_photo_cover
 
 
@@ -109,12 +109,10 @@ def _select_images(slots, directory, use_ai_first, cover_title="", section_conte
     return images, overflow_indices
 
 
-def _upload_cover(path, directory, publisher, *, generated, brand=None):
+def _upload_cover(path, directory, publisher, *, add_ai_label=False):
     try:
         cover_path = prepare_photo_cover(path, directory)
-        if brand:
-            label_ai_cover(cover_path, brand=brand)
-        elif generated:
+        if add_ai_label:
             label_ai_cover(cover_path)
         return publisher.upload_image(cover_path)
     except WorkflowCancelled:
@@ -161,7 +159,11 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
                 cover = generate_jiyan_cover(brief, directory)
                 check_cancelled()
                 if cover:
-                    thumb_id = _upload_cover(cover, directory, publisher, generated=True, brand="极研")
+                    thumb_id = _upload_cover(cover, directory, publisher)
+                    if thumb_id:
+                        cover_caption = '<p style="text-align:center;font-size:12px;color:#64748b;">封面由 AI 生成</p>'
+                        if not keywords:
+                            return figures, thumb_id, cover_caption
             except WorkflowCancelled:
                 raise
             except Exception as exc:
@@ -188,7 +190,7 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
                 continue
             used_as_cover = False
             if cover_title and not thumb_id:
-                thumb_id = _upload_cover(path, directory, publisher, generated=photo is None)
+                thumb_id = _upload_cover(path, directory, publisher, add_ai_label=photo is None and not use_ai_first)
                 used_as_cover = bool(thumb_id)
             if photo:
                 label = "资料图"
@@ -214,7 +216,8 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
 
         if cover_title and not thumb_id:
             check_cancelled()
-            card = generate_default_cover(cover_title, str(Path(directory) / "cover.jpg"))
+            target = str(directory / "cover.jpg")
+            card = generate_textless_cover(target) if use_ai_first else generate_default_cover(cover_title, target)
             if card:
                 thumb_id = publisher.upload_image(card)
     return figures, thumb_id, cover_caption

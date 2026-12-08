@@ -1283,7 +1283,8 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
             "辅以 #EEF2FF 和深墨色细线。用一个与文章直接相关的物件或技术场景，表现其中最有辨识度的动作。"
             "设计成完整的编辑插画：连贯的场景、鲜明的主次、可辨别的前后层次。用局部剖面、纸张切面或"
             "结构细节解释主题；仅在它能解释动作时使用。主场景集中在中央，缩成方形列表缩略图时仍能辨认。"
-            "左上角保留干净背景供后期加栏目签，底部预留识别标记空间。画面内不写任何文字、数字、Logo 或水印。"
+            "让插画自然延展到画布边缘。全画面无字，不画标题、署名、栏目签、数字、Logo、水印、字形或模拟文字行。"
+            "涉及纸张与屏幕时，通过光影、材质、留白和图形传达信息。"
             "避免流程框、图标拼贴、套用机器人形象、霓虹特效和塑料质感。\n"
             f"文章主题与封面线索：{keyword}"
         )
@@ -1703,7 +1704,7 @@ def _chinese_cover_font(size):
     return None
 
 
-def label_ai_cover(image_path, *, brand=None):
+def label_ai_cover(image_path):
     """把标识写入封面像素，单独展示缩略图时也能识别。"""
     label = "AI 示意图"
     font = _chinese_cover_font(22)
@@ -1716,17 +1717,18 @@ def label_ai_cover(image_path, *, brand=None):
     left, top, right, bottom = draw.textbbox((x, y), label, font=font, anchor="mm")
     draw.rounded_rectangle((left - 11, top - 6, right + 11, bottom + 6), radius=6, fill="#27303d")
     draw.text((x, y), label, font=font, anchor="mm", fill="white")
-    if brand:
-        brand_size = max(24, cover.width // 32)
-        brand_font = _chinese_cover_font(brand_size) or font
-        left, top = cover.width // 20, cover.height // 9
-        text_width = draw.textlength(brand, font=brand_font)
-        draw.rounded_rectangle(
-            (left, top, left + 52 + text_width, top + brand_size + 16), radius=7, fill="#F8F9FB"
-        )
-        draw.rounded_rectangle((left + 10, top + brand_size // 2 + 6, left + 32, top + brand_size // 2 + 10), radius=2, fill="#4F5BD5")
-        draw.text((left + 42, top + (brand_size + 16) // 2), brand, font=brand_font, anchor="lm", fill="#0C0D0E")
     cover.save(image_path, "JPEG", quality=90)
+
+
+def generate_textless_cover(save_path):
+    """热点封面配额用尽或生成失败时，使用无字的靛蓝叠层图形。"""
+    image = Image.new("RGB", (900, 383), "#F8F9FB")
+    draw = ImageDraw.Draw(image)
+    for offset, fill in [(44, "#4F5BD5"), (22, "#AAB2F0"), (0, "#EEF2FF")]:
+        draw.polygon([(220, 146 + offset), (471, 64 + offset),
+                      (684, 177 + offset), (433, 259 + offset)], fill=fill, outline="#4F5BD5")
+    image.save(save_path, "JPEG", quality=90)
+    return save_path
 
 
 def generate_default_cover(title, save_path, purpose="cover"):

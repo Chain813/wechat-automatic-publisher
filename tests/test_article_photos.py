@@ -2,7 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from core.shared.article_utils import process_article_content
 
@@ -17,16 +17,31 @@ def test_ai_first_article_uses_cover_api_within_shared_budget(tmp_path):
     article = "正文。\n\n【此处插入配图：检索｜提问 → 资料 → 回答】"
     with patch("config.MAX_AI_IMAGES_PER_ARTICLE", 1), patch.object(
         article_photos, "generate_jiyan_cover", return_value=str(cover), create=True
-    ) as generate, patch.object(article_photos, "download_image", return_value=None) as body_generate:
+    ) as generate, patch.object(article_photos, "download_image", return_value=None) as body_generate, patch.object(
+        ImageDraw.ImageDraw, "text", autospec=True
+    ) as draw_text:
         body, stats = process_article_content(article, publisher, cover_title="检索为何出错", use_ai_first=True)
 
     generate.assert_called_once()
     assert "检索为何出错" in generate.call_args.args[0]
     body_generate.assert_not_called()
     publisher.upload_image.assert_called_once()
+    draw_text.assert_not_called()
+    assert "封面由 AI 生成" in body
     assert stats["thumb_id"] == "brand-cover"
     assert stats["image_count"] == 0
     assert "提问" in body
+
+
+def test_ai_first_cover_fallback_has_no_text():
+    publisher = Mock()
+    publisher.upload_image.return_value = "fallback"
+    with patch("config.MAX_AI_IMAGES_PER_ARTICLE", 0), patch.object(
+        ImageDraw.ImageDraw, "text", autospec=True
+    ) as draw_text:
+        _, stats = process_article_content("正文。", publisher, cover_title="主题", use_ai_first=True)
+    assert stats["thumb_id"] == "fallback"
+    draw_text.assert_not_called()
 
 
 def test_photo_slots_credit_the_original_work_and_reuse_cover():
