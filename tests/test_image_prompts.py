@@ -150,7 +150,43 @@ class TestPureVisualAndCostControl(unittest.TestCase):
         self.assertTrue(ok, err)
         mock_proc.assert_called_once()
         self.assertTrue(mock_proc.call_args.kwargs.get("use_ai_first"))
+        self.assertTrue(mock_proc.call_args.kwargs.get("nano_banana_diagrams"))
         self.assertNotIn("```markdown", mock_proc.call_args.args[0])
+
+    def test_hotspots_workflow_rejects_article_with_zero_body_images(self):
+        from core.hotspots.workflow import ParallelPublishNode
+        from core.plugins.base import HotspotItem
+
+        node = ParallelPublishNode()
+        pub = Mock()
+        pub.access_token = "tok"
+        topic = HotspotItem(title="长上下文测试无正文图拦截", url="https://example.com/no-body-img")
+
+        valid_article = (
+            "## 第一节\n\n" + ("这是有 **事实依据** 的 **深度分析** 段落，涉及 **20 份** 与 **75.8%**。" * 25) + "\n\n"
+            "> 金句一。\n\n【此处绘制示意图：证据位置｜开头 → 中间 → 末尾】\n\n"
+            "## 第二节\n\n" + ("这是 **第二部分** 关于 **低字面重合** 与 **32K** 的拆解。" * 25) + "\n\n"
+            "> 金句二。\n\n【此处绘制图表：对比｜短输入 99.3% vs 32K 69.7%】\n\n"
+            "## 第三节\n\n" + ("这是 **第三部分** 关于 **对照实验** 的讨论。" * 25) + "\n\n"
+            "> 金句三。\n"
+        )
+
+        with (
+            patch("core.hotspots.workflow.generate_article", return_value=valid_article),
+            patch("core.hotspots.workflow.generate_digest", return_value="冷静摘要"),
+            patch("core.hotspots.workflow.process_article_content", return_value=("<h2>OK</h2>", {
+                "word_count": 2000, "image_count": 0, "sensitive_words": [], "thumb_id": "thumb-1", "html_bytes": 1024,
+            })),
+            patch("core.hotspots.workflow._save_publish_result") as mock_save,
+            patch("core.hotspots.workflow.publish_article") as mock_publish,
+        ):
+            _, ok, err = node._publish_single_topic(topic, pub)
+
+        self.assertFalse(ok)
+        self.assertIn("正文缺少配图", err)
+        mock_publish.assert_not_called()
+        mock_save.assert_called_once()
+        self.assertEqual(mock_save.call_args.kwargs["status"], "REJECTED")
 
     def test_per_article_ai_cap_limits_paid_images_to_one_and_renders_html_cards(self):
         import config
@@ -272,6 +308,20 @@ class TestPureVisualAndCostControl(unittest.TestCase):
         )
         ok, missing = processor.validate_article_structure(sample)
         self.assertTrue(ok, missing)
+
+        two_diagram_sample = (
+            "## 标题一\n\n正文 **加粗1** 与 **加粗2**。\n\n> 金句一。\n\n【此处绘制示意图：证据位置｜开头 → 中间 → 末尾】\n\n"
+            "## 标题二\n\n正文 **加粗3** 与 **加粗4**。\n\n> 金句二。\n\n【此处绘制图表：长度对比｜短输入 99.3% vs 32K 69.7%】\n\n"
+            "## 标题三\n\n正文 **加粗5** 与 **加粗6**。\n\n> 金句三。\n"
+        )
+        ok_two, missing_two = processor.validate_article_structure(two_diagram_sample)
+        self.assertTrue(ok_two, missing_two)
+        self.assertEqual(
+            processor._auto_add_placeholders(two_diagram_sample, "长上下文测试", min_count=2),
+            two_diagram_sample,
+        )
+        self.assertIn("2 张", captured["prompt"])
+        self.assertIn("第 3 张", captured["prompt"])
 
 
 class TestGeminiImageProvider(unittest.TestCase):
@@ -488,6 +538,7 @@ class TestGeminiImageProvider(unittest.TestCase):
                     get_res = client.get("/api/config")
                     self.assertEqual(get_res.status_code, 200)
                     payload = get_res.get_json()
+                    self.assertEqual(payload["MAX_AI_IMAGES_PER_ARTICLE"], "4")
                     self.assertIn("****", payload["GEMINI_API_KEY"])
                     self.assertTrue(payload["GEMINI_API_KEY"].endswith("9999"))
                     self.assertIn("****", payload["GEMINI_PROXY_TOKEN"])

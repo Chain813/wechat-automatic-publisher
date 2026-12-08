@@ -290,9 +290,11 @@ class ParallelPublishNode(BaseNode):
                 )
                 return topic_str, False, err
 
-            # 3. 门禁通过后再执行配图（直出 1 张纯视觉 AI 核心图 + 零成本结构化卡片，跳过境外实图检索）与微信内联排版
+            # 3. 门禁通过后再执行配图（默认 1 张无字封面 + 2~3 张正文插图/原理图解，超出上限转零成本卡片）与微信内联排版
             check_cancelled()
-            final_html, review_data = process_article_content(article_text, pub, use_ai_first=True, cover_title=clean_title)
+            final_html, review_data = process_article_content(
+                article_text, pub, use_ai_first=True, cover_title=clean_title, nano_banana_diagrams=True
+            )
             check_cancelled()
             if not final_html:
                 _save_publish_result(topic, success=False, error="排版处理失败", status="FAILED")
@@ -307,10 +309,13 @@ class ParallelPublishNode(BaseNode):
                 cover_ok=thumb_id is not None,
                 digest=digest,
                 html_bytes=review_data.get("html_bytes", 0),
+                min_images=1,
             )
 
             if not all_ok:
                 err = f"未通过发布格式核验 ({review_res['score']}分)"
+                if review_data["image_count"] < 1:
+                    err += "：正文缺少配图"
                 print(f"❌ 格式核验拦截：「{clean_title}」— {err}")
                 _save_publish_result(
                     topic,

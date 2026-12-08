@@ -106,7 +106,7 @@ def _select_images(slots, directory, use_ai_first, cover_title="", section_conte
             path = _image_result(generation, slots[index])
             if path:
                 images[index] = (path, None)
-    return images, overflow_indices
+    return images, overflow_indices, len(ai_indices)
 
 
 def _upload_cover(path, directory, publisher, *, add_ai_label=False):
@@ -126,10 +126,11 @@ def _is_structured_card_candidate(keyword: str) -> bool:
     return _is_infographic_brief(keyword) or any(sep in (keyword or "") for sep in ("→", "->", "=>", " vs ", " VS "))
 
 
-def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_first=False, section_contexts=None, max_ai_images=None):
+def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_first=False, section_contexts=None, max_ai_images=None, ai_usage=None):
     figures = {}
     thumb_id = None
     cover_caption = ""
+    used_ai = 0
     slots = {}
     slot_contexts = {}
     seen_keywords = set()
@@ -143,9 +144,11 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
     if not slots and cover_title:
         slots[0] = cover_title
     if not slots:
+        if ai_usage is not None:
+            ai_usage["used"] = used_ai
         return figures, thumb_id, cover_caption
 
-    eff_max_ai = int(getattr(config, "MAX_AI_IMAGES_PER_ARTICLE", 1)) if max_ai_images is None else int(max_ai_images)
+    eff_max_ai = int(getattr(config, "MAX_AI_IMAGES_PER_ARTICLE", 4)) if max_ai_images is None else int(max_ai_images)
     eff_max_ai = max(0, eff_max_ai)
 
     with TemporaryDirectory(prefix="wechat-photos-") as temp:
@@ -153,6 +156,7 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
         if use_ai_first and cover_title and eff_max_ai:
             check_cancelled()
             eff_max_ai -= 1
+            used_ai += 1
             visual_hint = keywords[0] if keywords else ""
             brief = "｜".join(part for part in (cover_title, visual_hint) if part)
             try:
@@ -163,12 +167,14 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
                     if thumb_id:
                         cover_caption = '<p style="text-align:center;font-size:12px;color:#64748b;">封面由 AI 生成</p>'
                         if not keywords:
+                            if ai_usage is not None:
+                                ai_usage["used"] = used_ai
                             return figures, thumb_id, cover_caption
             except WorkflowCancelled:
                 raise
             except Exception as exc:
                 logger.warning("极研封面生成失败：{}", exc)
-        images, overflow_indices = _select_images(
+        images, overflow_indices, body_ai_used = _select_images(
             slots,
             directory,
             use_ai_first,
@@ -176,6 +182,7 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
             section_contexts=slot_contexts,
             max_ai_images=eff_max_ai,
         )
+        used_ai += body_ai_used
         for index, (path, photo) in images.items():
             check_cancelled()
             try:
@@ -220,4 +227,6 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
             card = generate_textless_cover(target) if use_ai_first else generate_default_cover(cover_title, target)
             if card:
                 thumb_id = publisher.upload_image(card)
+    if ai_usage is not None:
+        ai_usage["used"] = used_ai
     return figures, thumb_id, cover_caption

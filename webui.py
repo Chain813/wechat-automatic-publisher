@@ -764,7 +764,7 @@ def handle_config():
             "GEMINI_IMAGE_SIZE": os.getenv("GEMINI_IMAGE_SIZE", "1K"),
             "DIAGRAM_PARALLEL_WORKERS": os.getenv("DIAGRAM_PARALLEL_WORKERS", "5"),
             "MAX_TOPICS_PER_RUN": os.getenv("MAX_TOPICS_PER_RUN", "1"),
-            "MAX_AI_IMAGES_PER_ARTICLE": os.getenv("MAX_AI_IMAGES_PER_ARTICLE", "1"),
+            "MAX_AI_IMAGES_PER_ARTICLE": os.getenv("MAX_AI_IMAGES_PER_ARTICLE", "4"),
             "QWEN_IMAGE_DAILY_LIMIT": os.getenv("QWEN_IMAGE_DAILY_LIMIT", "6"),
         })
     else:
@@ -882,7 +882,7 @@ def handle_config():
                     pass
             if hasattr(config, "MAX_AI_IMAGES_PER_ARTICLE"):
                 try:
-                    config.MAX_AI_IMAGES_PER_ARTICLE = max(0, min(5, int(os.getenv("MAX_AI_IMAGES_PER_ARTICLE", "1"))))
+                    config.MAX_AI_IMAGES_PER_ARTICLE = max(0, min(5, int(os.getenv("MAX_AI_IMAGES_PER_ARTICLE", "4"))))
                 except (TypeError, ValueError):
                     pass
             if hasattr(config, "QWEN_IMAGE_DAILY_LIMIT"):

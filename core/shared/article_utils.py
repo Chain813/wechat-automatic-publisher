@@ -616,6 +616,20 @@ def render_structured_info_card(raw_brief: str, header_title: str = "📊 核心
     )
 
 
+def _is_nano_banana_diagram_slot(label: str, heading: str, brief: str, *, allow_structured_charts: bool = False) -> bool:
+    """判断图表占位符是否应交由 Nano Banana 2.1 生成极研原理图解（公式类始终保留本地卡片）。"""
+    if not brief:
+        return False
+    title_part = f"{label}{heading}"
+    if "公式" in title_part:
+        return False
+    if re.search(r"架构图|流程图|逻辑图|示意图", title_part):
+        return True
+    if allow_structured_charts and any(sep in brief for sep in ("→", "->", "=>", " vs ", " VS ", "｜", "|")):
+        return True
+    return False
+
+
 def process_article_content(article_text, publisher, use_ai_first=False, skip_photo_images=False,
                             generate_diagrams=False, *, cover_title=None, github_sources=None,
                             nano_banana_diagrams=False):
@@ -732,8 +746,9 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
     photo_figures = {}
     thumb_id = None
     cover_caption = ""
+    max_ai_images = max(0, int(getattr(config, "MAX_AI_IMAGES_PER_ARTICLE", 4)))
+    ai_usage = {"used": 0}
     if not skip_photo_images and (placeholders or cover_title):
-        max_ai_images = max(0, int(getattr(config, "MAX_AI_IMAGES_PER_ARTICLE", 1)))
         photo_figures, thumb_id, cover_caption = prepare_article_photos(
             placeholders,
             publisher,
@@ -741,6 +756,7 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
             use_ai_first=use_ai_first,
             section_contexts=placeholder_contexts,
             max_ai_images=max_ai_images,
+            ai_usage=ai_usage,
         )
 
     image_count = 0
@@ -836,8 +852,9 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
         if card_matches:
             logger.info("  已将 {} 个图表占位符替换为微光高亮分析卡片", len(card_matches))
 
-        # Photo-enabled workflows already manage their own per-article image budget.
-        diagram_budget = max(0, config.MAX_AI_IMAGES_PER_ARTICLE) if nano_banana_diagrams and skip_photo_images else 0
+        # 封面、正文插图与正文结构图共用单篇 MAX_AI_IMAGES_PER_ARTICLE 预算。
+        remaining_ai_budget = max(0, max_ai_images - ai_usage["used"])
+        diagram_budget = remaining_ai_budget if nano_banana_diagrams else 0
 
         def _format_diagram_card(match):
             nonlocal diagram_budget, image_count
@@ -846,7 +863,9 @@ def process_article_content(article_text, publisher, use_ai_first=False, skip_ph
             label = re.split(r'[：:]', full_tag, maxsplit=1)[0]
             brief = unescape(re.sub(r'<[^>]+>', '', desc)).strip()
             heading = re.split(r'[｜|]', brief, maxsplit=1)[0]
-            if diagram_budget and brief and re.search(r'架构图|流程图|逻辑图', label + heading):
+            if diagram_budget and _is_nano_banana_diagram_slot(
+                label, heading, brief, allow_structured_charts=not skip_photo_images
+            ):
                 from utils.image_handler import generate_nano_banana_diagram
 
                 check_cancelled()
@@ -1076,7 +1095,7 @@ def _print_banner():
     print(f"  🚀 「{BRAND_NAME}」全自动 AI 内容工厂 v6.0")
     print("=" * 60 + "\n")
 
-def _print_review_report(title, word_count, image_count, sensitive_words, cover_ok, digest, is_long_article=False, ignore_word_count=False, html_bytes=0):
+def _print_review_report(title, word_count, image_count, sensitive_words, cover_ok, digest, is_long_article=False, ignore_word_count=False, html_bytes=0, min_images=0):
     print(f"\n{'─' * 50}")
     print("  📋 发布前审核报告")
     print(f"{'─' * 50}")
@@ -1099,7 +1118,9 @@ def _print_review_report(title, word_count, image_count, sensitive_words, cover_
     if html_bytes > 0:
         print(f"  正文体积：{html_bytes / (1024 * 1024):.2f} MB ({bytes_icon} ≤10MB)")
 
-    image_icon = "✅" if image_count >= 1 else "⚠️"
+    req_images = max(0, int(min_images or 0))
+    image_ok = image_count >= req_images
+    image_icon = "✅" if image_count >= max(1, req_images) else ("❌" if not image_ok else "⚠️")
     print(f"  配图：{image_count} 张 ({image_icon})")
 
     sensitive_icon = "❌" if sensitive_words else "✅"
@@ -1112,8 +1133,8 @@ def _print_review_report(title, word_count, image_count, sensitive_words, cover_
     if digest:
         print(f"  摘要：{digest[:80]}{'...' if len(digest) > 80 else ''}")
 
-    # 底线硬性指标：标题不超长、正文不超过10MB、无敏感词、封面图已上传
-    all_ok = title_ok and bytes_ok and not sensitive_words and cover_ok
+    # 底线硬性指标：标题不超长、正文不超过10MB、无敏感词、封面图已上传、且满足最低正文配图数
+    all_ok = title_ok and bytes_ok and not sensitive_words and cover_ok and image_ok
     print(f"{'─' * 50}")
     print("  🎉 格式校验通过，准予进入门禁审核！" if all_ok else "  ⚠️ 存在严重合规/格式问题，已拦截。")
     print(f"{'─' * 50}\n")

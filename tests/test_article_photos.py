@@ -44,6 +44,104 @@ def test_ai_first_cover_fallback_has_no_text():
     draw_text.assert_not_called()
 
 
+def test_default_article_ai_image_cap_supports_cover_plus_three_body_images():
+    import config
+
+    assert config.MAX_AI_IMAGES_PER_ARTICLE == 4
+
+
+def test_hotspot_shared_budget_generates_cover_body_and_diagrams_up_to_cap(tmp_path):
+    from core.shared import article_photos
+    from utils import image_handler
+
+    cover = tmp_path / "cover.jpg"
+    hero = tmp_path / "hero.jpg"
+    diag = tmp_path / "diag.jpg"
+    Image.new("RGB", (1584, 672), "white").save(cover)
+    Image.new("RGB", (900, 500), "white").save(hero)
+    Image.new("RGB", (1200, 900), "white").save(diag)
+
+    publisher = Mock()
+    publisher.upload_image.return_value = "brand-cover"
+    publisher.upload_news_image.side_effect = [
+        "https://mmbiz.qpic.cn/hero.jpg",
+        "https://mmbiz.qpic.cn/diag1.jpg",
+        "https://mmbiz.qpic.cn/diag2.jpg",
+    ]
+    article = (
+        "## 一\n\n正文一。\n\n【此处插入配图：一束光穿过狭长玻璃走廊】\n\n"
+        "## 二\n\n正文二。\n\n【此处绘制示意图：证据位置｜开头 → 中间 → 末尾】\n\n"
+        "## 三\n\n正文三。\n\n【此处绘制图表：长度对比｜短输入 99.3% vs 32K 69.7%】\n\n"
+        "## 四\n\n正文四。\n\n【此处绘制流程图：超出上限的第四张｜步骤一 → 步骤二】\n"
+    )
+
+    with patch("config.MAX_AI_IMAGES_PER_ARTICLE", 4), patch.object(
+        article_photos, "generate_jiyan_cover", return_value=str(cover)
+    ) as mock_cover, patch.object(
+        article_photos, "download_image", return_value=str(hero)
+    ) as mock_body, patch.object(
+        image_handler, "generate_nano_banana_diagram", return_value=str(diag)
+    ) as mock_diagram:
+        body, stats = process_article_content(
+            article, publisher, cover_title="长上下文位置效应", use_ai_first=True, nano_banana_diagrams=True
+        )
+
+    mock_cover.assert_called_once()
+    mock_body.assert_called_once()
+    assert mock_diagram.call_count == 2
+    assert stats["thumb_id"] == "brand-cover"
+    assert stats["image_count"] == 3
+    assert "https://mmbiz.qpic.cn/hero.jpg" in body
+    assert "https://mmbiz.qpic.cn/diag1.jpg" in body
+    assert "https://mmbiz.qpic.cn/diag2.jpg" in body
+    assert "超出上限的第四张" in body
+
+
+def test_hotspot_cover_plus_two_diagrams_without_photo_placeholder(tmp_path):
+    from core.shared import article_photos
+    from utils import image_handler
+
+    cover = tmp_path / "cover.jpg"
+    diag = tmp_path / "diag.jpg"
+    Image.new("RGB", (1584, 672), "white").save(cover)
+    Image.new("RGB", (1200, 900), "white").save(diag)
+
+    publisher = Mock()
+    publisher.upload_image.return_value = "brand-cover"
+    publisher.upload_news_image.side_effect = [
+        "https://mmbiz.qpic.cn/diag1.jpg",
+        "https://mmbiz.qpic.cn/diag2.jpg",
+    ]
+    article = (
+        "## 一\n\n【此处绘制示意图：证据位置｜开头 → 中间 → 末尾】\n\n"
+        "## 二\n\n【此处绘制流程图：对照实验｜固定顺序 → 改写问法】\n"
+    )
+
+    with patch("config.MAX_AI_IMAGES_PER_ARTICLE", 4), patch.object(
+        article_photos, "generate_jiyan_cover", return_value=str(cover)
+    ) as mock_cover, patch.object(
+        image_handler, "generate_nano_banana_diagram", return_value=str(diag)
+    ) as mock_diagram:
+        body, stats = process_article_content(
+            article, publisher, cover_title="长上下文对照", use_ai_first=True, nano_banana_diagrams=True
+        )
+
+    mock_cover.assert_called_once()
+    assert mock_diagram.call_count == 2
+    assert stats["thumb_id"] == "brand-cover"
+    assert stats["image_count"] == 2
+    assert "https://mmbiz.qpic.cn/diag1.jpg" in body
+    assert "https://mmbiz.qpic.cn/diag2.jpg" in body
+
+
+def test_review_report_blocks_zero_body_images_when_required():
+    from core.shared.article_utils import _print_review_report
+
+    assert _print_review_report("合法标题", 1800, 0, [], True, "摘要", min_images=1) is False
+    assert _print_review_report("合法标题", 1800, 2, [], True, "摘要", min_images=1) is True
+    assert _print_review_report("合法标题", 1800, 0, [], True, "摘要") is True
+
+
 def test_photo_slots_credit_the_original_work_and_reuse_cover():
     from core.shared import article_photos
 
