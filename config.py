@@ -8,6 +8,14 @@ from dotenv import load_dotenv
 # 加载 .env 文件中的环境变量
 load_dotenv()
 
+
+def _env_first(*names: str, default: str = "") -> str:
+    for name in names:
+        val = os.getenv(name)
+        if val is not None and val.strip() != "":
+            return val.strip()
+    return default
+
 # 1. 微信公众号配置
 WECHAT_APP_ID = os.getenv("WECHAT_APP_ID", "")
 WECHAT_APP_SECRET = os.getenv("WECHAT_APP_SECRET", "")
@@ -158,9 +166,13 @@ WECHAT_BODY_WIDTH = 900
 WECHAT_BODY_HEIGHT = 500
 WECHAT_BODY_MAX_MB = 2
 
-# 12. 本地 Stable Diffusion & 生图模型配置
+# 12. 本地 Stable Diffusion & 云端 AI 生图通用配置
 IMAGE_GEN_MODEL = os.getenv("IMAGE_GEN_MODEL", "gemini-nano-banana-2.1")
 IMAGE_PROVIDER = os.getenv("IMAGE_PROVIDER", "auto").strip().lower()  # auto | gemini | qwen
+MAX_AI_IMAGES_PER_ARTICLE = int(os.getenv("MAX_AI_IMAGES_PER_ARTICLE", "4"))  # 单篇文章 AI 生图硬上限（默认 1 张封面 + 2~3 张正文图）
+AI_IMAGE_DAILY_LIMIT = int(_env_first("AI_IMAGE_DAILY_LIMIT", "QWEN_IMAGE_DAILY_LIMIT", default="6"))        # 每日云端 AI 生图硬上限（0 表示禁用云端生图）
+AI_IMAGE_MIN_INTERVAL = float(_env_first("AI_IMAGE_MIN_INTERVAL", "QWEN_IMAGE_MIN_INTERVAL", default="4"))   # 云端生图最小间隔秒（防突发限流）
+AI_IMAGE_MAX_CONCURRENCY = int(_env_first("AI_IMAGE_MAX_CONCURRENCY", "QWEN_IMAGE_MAX_CONCURRENCY", default="1"))  # 云端生图并发上限
 
 # Google Gemini Nano Banana 生图配置
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
@@ -187,11 +199,11 @@ QWEN_IMAGE_MODEL = os.getenv("QWEN_IMAGE_MODEL", "qwen-image-3.0")
 QWEN_IMAGE_TIMEOUT = int(os.getenv("QWEN_IMAGE_TIMEOUT", "120"))
 QWEN_IMAGE_PROMPT_EXTEND = os.getenv("QWEN_IMAGE_PROMPT_EXTEND", "1") == "1"
 QWEN_IMAGE_SIZE = os.getenv("QWEN_IMAGE_SIZE", "1280*720")  # 锁 720p 控成本（≈¥0.18/张），微信配图够用
-QWEN_IMAGE_MIN_INTERVAL = float(os.getenv("QWEN_IMAGE_MIN_INTERVAL", "4"))   # 生图最小间隔秒（4s ≈ 15张/分钟，低于百炼 QPM）
-QWEN_IMAGE_MAX_CONCURRENCY = int(os.getenv("QWEN_IMAGE_MAX_CONCURRENCY", "1"))  # 生图并发上限（防突发限流）
 QWEN_IMAGE_REDRAW_MODEL = os.getenv("QWEN_IMAGE_REDRAW_MODEL", "qwen-image-3.0-pro")  # 参考图重绘用 Pro（质量优先）
-MAX_AI_IMAGES_PER_ARTICLE = int(os.getenv("MAX_AI_IMAGES_PER_ARTICLE", "4"))  # 单篇文章 AI 生图硬上限（默认 1 张封面 + 2~3 张正文图）
-QWEN_IMAGE_DAILY_LIMIT = int(os.getenv("QWEN_IMAGE_DAILY_LIMIT", "6"))        # 每日 Qwen-Image 付费生图硬上限（0 表示禁用云端生图）
+# 向后兼容旧配置名（通用每日限额与流控已统一为 AI_IMAGE_*）
+QWEN_IMAGE_MIN_INTERVAL = AI_IMAGE_MIN_INTERVAL
+QWEN_IMAGE_MAX_CONCURRENCY = AI_IMAGE_MAX_CONCURRENCY
+QWEN_IMAGE_DAILY_LIMIT = AI_IMAGE_DAILY_LIMIT
 
 # 国内识图模型：通义千问 Qwen-VL（图片质量 AI 评估，OpenAI 兼容接口）
 QWEN_VL_MODEL = os.getenv("QWEN_VL_MODEL", "qwen-vl-max")

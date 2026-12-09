@@ -168,7 +168,7 @@ python -m pytest tests/test_webui_e2e_interactions.py -v
    - 核查微信公众号后台「基本配置 → IP 白名单」是否已录入当前机器或云端出口公网 IP。
    - 检查 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 前后是否误带空格；`publisher.py` 会在失效时自动刷新 Token，若云端部署多实例并发抢占 Token 需确保仅保留单活写节点或调整频率。
 2. **DashScope 通义生图报 `429` 限流**
-   - 检查 `QWEN_IMAGE_MIN_INTERVAL`（默认 `4` 秒）与 `QWEN_IMAGE_MAX_CONCURRENCY`（默认 `1`），或通过 `DASHSCOPE_API_KEYS` 填入多个账号 Key 叠加配额与自动冷却轮换。
+   - 检查 `AI_IMAGE_MIN_INTERVAL`（默认 `4` 秒）与 `AI_IMAGE_MAX_CONCURRENCY`（默认 `1`，兼容旧名 `QWEN_IMAGE_*`），或通过 `DASHSCOPE_API_KEYS` 填入多个账号 Key 叠加配额与自动冷却轮换。
 3. **HTML+KaTeX 或本地 Mermaid 图表渲染失败**
    - 检查本机是否正确安装 Chrome/Chromium 及对应 Selenium 驱动；临时缺少无头浏览器时，`diagram_gen.py` 会自动降级至 `mermaid.ink`、`Graphviz DOT` 或 `Matplotlib` 兜底渲染。
 4. **WebUI 无头服务器静态文件或登录后 401/403**

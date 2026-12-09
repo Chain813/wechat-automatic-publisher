@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - 热点推文为首页单独生成 Nano Banana 2.1 无字封面，AI 来源标注写在正文末尾。额度不足时使用无字靛蓝插画。
 - 热点推文默认单篇生图上限调整为 4 张（1 张无字封面 + 常规 2 张正文图，需要解释新内容时最多 3 张），封面、正文插图与极研「原理图解」共享单篇额度，超额或失败自动回退本地卡片；发布前格式核验拦截零正文配图的热点草稿。
 - 修复中文图表占位符 `【此处绘制...】` 在包含英文方括号（如 IPv6 `[::]:P`）时被正则提前截断并泄漏后半段正文的问题。
+- 统一云端 AI 生图通用配置与内部限流/配额命名：`QWEN_IMAGE_DAILY_LIMIT` / `QWEN_IMAGE_MIN_INTERVAL` / `QWEN_IMAGE_MAX_CONCURRENCY` 统一为 `AI_IMAGE_DAILY_LIMIT` / `AI_IMAGE_MIN_INTERVAL` / `AI_IMAGE_MAX_CONCURRENCY`（配额落盘文件同步升级为 `data/ai_image_quota.json`），并保留旧配置与旧函数别名向后兼容，无痛继承已有 `data/qwen_image_quota.json` 当日计数。
 
 ### 接入 Google Gemini Nano Banana 2.1 生图与密钥隔离架构
 

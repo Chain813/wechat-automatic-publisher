@@ -12,7 +12,7 @@ class TestPureVisualAndCostControl(unittest.TestCase):
         from utils import image_handler
 
         with patch.object(image_handler, "_can_use_llm_prompt_director", return_value=False):
-            prompt = image_handler._build_qwen_image_prompt(
+            prompt = image_handler._build_ai_image_prompt(
                 "可信数据空间｜数据提供方 → 隐私计算 → 数据使用方"
             )
 
@@ -47,7 +47,7 @@ class TestPureVisualAndCostControl(unittest.TestCase):
             patch.object(image_handler, "_qwen_post_with_rotation", return_value=(200, fake_resp_body)) as mock_post,
             patch.object(image_handler, "_save_image_from_url", return_value="mocked.png"),
         ):
-            with image_handler.qwen_prompt_context(
+            with image_handler.ai_prompt_context(
                 article_title="商务部回应 FCC 拟禁止中国三大运营商直接获取美国互联网电话号码资源",
                 section_context="## 切断直连意味着什么\n中国三大运营商此前可直接申请北美号码段，FCC 新规拟取消该直连资格。",
                 slot_index=1,
@@ -79,7 +79,7 @@ class TestPureVisualAndCostControl(unittest.TestCase):
             patch.object(image_handler, "_can_use_llm_prompt_director", return_value=True),
             patch("core.shared.llm.call_deepseek_with_retry", return_value=bad_llm_prompt),
         ):
-            out = image_handler._build_qwen_image_prompt("数据中心算力博弈", slot_index=0)
+            out = image_handler._build_ai_image_prompt("数据中心算力博弈", slot_index=0)
 
         self.assertNotIn("三步走架构", out)
         self.assertIn("纯视觉无字", out)
@@ -96,7 +96,7 @@ class TestPureVisualAndCostControl(unittest.TestCase):
             patch.object(image_handler, "_can_use_llm_prompt_director", return_value=True),
             patch("core.shared.llm.call_deepseek_with_retry", return_value=valid_prompt),
         ):
-            out = image_handler._build_qwen_image_prompt("算力估值天平", slot_index=0)
+            out = image_handler._build_ai_image_prompt("算力估值天平", slot_index=0)
 
         self.assertIn("悬浮的天平", out)
         self.assertNotIn("“", out)
@@ -236,28 +236,28 @@ class TestPureVisualAndCostControl(unittest.TestCase):
         from utils import image_handler
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            quota_file = Path(tmpdir) / "qwen_quota.json"
+            quota_file = Path(tmpdir) / "ai_image_quota.json"
             fake_resp = {"output": {"choices": [{"message": {"content": [{"image": "https://img.example/x.png"}]}}]}}
 
             with (
-                patch.object(config, "QWEN_IMAGE_DAILY_LIMIT", 2),
-                patch.object(image_handler, "_QWEN_QUOTA_FILE", quota_file),
+                patch.object(config, "AI_IMAGE_DAILY_LIMIT", 2),
+                patch.object(image_handler, "_AI_IMAGE_QUOTA_FILE", quota_file),
                 patch.object(image_handler, "_get_qwen_key_pool", return_value=SimpleNamespace(size=1)),
                 patch.object(image_handler, "_save_image_from_url", return_value=str(Path(tmpdir) / "ok.png")),
             ):
-                image_handler.reset_qwen_daily_quota()
+                image_handler.reset_ai_image_daily_quota()
 
                 # 1. HTTP 500 失败必须退还配额，不得白扣额度
                 with patch.object(image_handler, "_qwen_post_with_rotation", return_value=(500, None)):
                     self.assertIsNone(image_handler._try_qwen_image_gen("测试失败退款", tmpdir))
-                self.assertEqual(image_handler.get_qwen_daily_usage()["used"], 0)
+                self.assertEqual(image_handler.get_ai_image_daily_usage()["used"], 0)
 
                 # 2. 连续成功 2 次后触发当日 2 张硬上限熔断
                 with patch.object(image_handler, "_qwen_post_with_rotation", return_value=(200, fake_resp)) as mock_post:
                     self.assertIsNotNone(image_handler._try_qwen_image_gen("图一", tmpdir))
                     self.assertIsNotNone(image_handler._try_qwen_image_gen("图二", tmpdir))
-                    self.assertEqual(image_handler.get_qwen_daily_usage()["used"], 2)
-                    self.assertTrue(image_handler.is_qwen_quota_exhausted())
+                    self.assertEqual(image_handler.get_ai_image_daily_usage()["used"], 2)
+                    self.assertTrue(image_handler.is_ai_image_quota_exhausted())
                     # 第 3 次必须被本地成本熔断直接拦截，不再发起 HTTP 请求
                     self.assertIsNone(image_handler._download_free_image("图三", tmpdir))
                     self.assertEqual(mock_post.call_count, 2)
@@ -369,14 +369,14 @@ class TestGeminiImageProvider(unittest.TestCase):
                 patch.object(config, "GEMINI_IMAGE_BODY_ASPECT_RATIO", "16:9"),
                 patch.object(config, "GEMINI_IMAGE_COVER_ASPECT_RATIO", "21:9"),
                 patch.object(config, "GEMINI_IMAGE_THINKING_LEVEL", "minimal"),
-                patch.object(config, "QWEN_IMAGE_DAILY_LIMIT", 6),
-                patch.object(image_handler, "_QWEN_QUOTA_FILE", quota_file),
+                patch.object(config, "AI_IMAGE_DAILY_LIMIT", 6),
+                patch.object(image_handler, "_AI_IMAGE_QUOTA_FILE", quota_file),
                 patch.object(image_handler, "_get_gemini_key_pool", return_value=ApiKeyPool(["gem-key-1234"])),
-                patch.object(image_handler, "_qwen_image_limiter", RateLimiter(0)),
-                patch.object(image_handler, "_qwen_image_sem", Semaphore(1)),
+                patch.object(image_handler, "_ai_image_limiter", RateLimiter(0)),
+                patch.object(image_handler, "_ai_image_sem", Semaphore(1)),
                 patch.object(requests, "post", side_effect=fake_post),
             ):
-                image_handler.reset_qwen_daily_quota()
+                image_handler.reset_ai_image_daily_quota()
                 body_path = image_handler._try_gemini_image_gen("玻璃天平隐喻", tmpdir, purpose="body")
                 cover_path = image_handler._try_gemini_image_gen("玻璃天平隐喻", tmpdir, purpose="cover")
 
@@ -453,12 +453,12 @@ class TestGeminiImageProvider(unittest.TestCase):
                 patch.object(config, "IMAGE_GEN_MODEL", "gemini-nano-banana-2.1"),
                 patch.object(config, "GEMINI_IMAGE_SERVICE_URL", ""),
                 patch.object(config, "GEMINI_IMAGE_FALLBACK_TO_QWEN", True),
-                patch.object(config, "QWEN_IMAGE_DAILY_LIMIT", 6),
-                patch.object(image_handler, "_QWEN_QUOTA_FILE", quota_file),
+                patch.object(config, "AI_IMAGE_DAILY_LIMIT", 6),
+                patch.object(image_handler, "_AI_IMAGE_QUOTA_FILE", quota_file),
                 patch.object(image_handler, "_get_gemini_key_pool", return_value=ApiKeyPool(["gem-1"])),
                 patch.object(image_handler, "_get_qwen_key_pool", return_value=ApiKeyPool(["qwen-1"])),
-                patch.object(image_handler, "_qwen_image_limiter", RateLimiter(0)),
-                patch.object(image_handler, "_qwen_image_sem", Semaphore(1)),
+                patch.object(image_handler, "_ai_image_limiter", RateLimiter(0)),
+                patch.object(image_handler, "_ai_image_sem", Semaphore(1)),
                 patch.object(image_handler, "_image_sources_status", {
                     "gemini": {"status": True, "last_check": 0},
                     "qwen": {"status": True, "last_check": 0},
@@ -467,9 +467,9 @@ class TestGeminiImageProvider(unittest.TestCase):
                 patch.object(image_handler, "_qwen_post_with_rotation", return_value=(200, qwen_resp)) as mock_qwen_post,
                 patch("core.shared.runtime.cancel_event.wait", return_value=False),
             ):
-                image_handler.reset_qwen_daily_quota()
+                image_handler.reset_ai_image_daily_quota()
                 result = image_handler._download_free_image("算力边界", tmpdir, purpose="body", max_retries=2)
-                usage = image_handler.get_qwen_daily_usage()
+                usage = image_handler.get_ai_image_daily_usage()
 
             self.assertIsNotNone(result)
             self.assertTrue(Path(result).exists())
@@ -515,7 +515,7 @@ class TestGeminiImageProvider(unittest.TestCase):
             "QWEN_IMAGE_MODEL", "QWEN_VL_MODEL", "QWEN_IMAGE_REDRAW_MODEL",
             "QYWECHAT_WEBHOOK", "LLM_MODEL", "LLM_BASE_URL", "ENABLE_FACT_SEARCH",
             "DIAGRAM_PARALLEL_WORKERS", "MAX_TOPICS_PER_RUN",
-            "MAX_AI_IMAGES_PER_ARTICLE", "QWEN_IMAGE_DAILY_LIMIT",
+            "MAX_AI_IMAGES_PER_ARTICLE", "AI_IMAGE_DAILY_LIMIT", "QWEN_IMAGE_DAILY_LIMIT",
             "BRAND_NAME", "ARTICLE_AUTHOR", "GITHUB_TOKEN",
         )
         orig_env = dict(os.environ)
@@ -539,6 +539,8 @@ class TestGeminiImageProvider(unittest.TestCase):
                     self.assertEqual(get_res.status_code, 200)
                     payload = get_res.get_json()
                     self.assertEqual(payload["MAX_AI_IMAGES_PER_ARTICLE"], "4")
+                    self.assertEqual(payload["AI_IMAGE_DAILY_LIMIT"], "6")
+                    self.assertNotIn("QWEN_IMAGE_DAILY_LIMIT", payload)
                     self.assertIn("****", payload["GEMINI_API_KEY"])
                     self.assertTrue(payload["GEMINI_API_KEY"].endswith("9999"))
                     self.assertIn("****", payload["GEMINI_PROXY_TOKEN"])
@@ -552,6 +554,7 @@ class TestGeminiImageProvider(unittest.TestCase):
                             "GEMINI_PROXY_TOKEN": "****7777",
                             "GEMINI_IMAGE_SIZE": "2k",
                             "IMAGE_PROVIDER": "gemini",
+                            "AI_IMAGE_DAILY_LIMIT": "9",
                         },
                     )
                     self.assertEqual(post_res.status_code, 200)
@@ -560,6 +563,13 @@ class TestGeminiImageProvider(unittest.TestCase):
                     self.assertEqual(config.IMAGE_PROVIDER, "gemini")
                     self.assertEqual(config.GEMINI_API_KEY, "AIzaSySecretKey9999")
                     self.assertEqual(config.GEMINI_PROXY_TOKEN, "superproxysecret7777")
+                    self.assertEqual(config.AI_IMAGE_DAILY_LIMIT, 9)
+                    self.assertEqual(config.QWEN_IMAGE_DAILY_LIMIT, 9)
+                    # 向后兼容：旧客户端仅传 QWEN_IMAGE_DAILY_LIMIT 时也同步更新统一上限
+                    legacy_post = client.post("/api/config", json={"QWEN_IMAGE_DAILY_LIMIT": "7"})
+                    self.assertEqual(legacy_post.status_code, 200)
+                    self.assertEqual(config.AI_IMAGE_DAILY_LIMIT, 7)
+                    self.assertEqual(client.get("/api/config").get_json()["AI_IMAGE_DAILY_LIMIT"], "7")
             finally:
                 os.chdir(orig_cwd)
                 os.environ.clear()
@@ -598,14 +608,14 @@ class TestGeminiImageProvider(unittest.TestCase):
                 patch.object(config, "GEMINI_IMAGE_SERVICE_URL", "https://image-proxy.example.com/api/generate"),
                 patch.object(config, "GEMINI_PROXY_TOKEN", "edge-token-only"),
                 patch.object(config, "GEMINI_IMAGE_SIZE", "1K"),
-                patch.object(config, "QWEN_IMAGE_DAILY_LIMIT", 6),
-                patch.object(image_handler, "_QWEN_QUOTA_FILE", quota_file),
+                patch.object(config, "AI_IMAGE_DAILY_LIMIT", 6),
+                patch.object(image_handler, "_AI_IMAGE_QUOTA_FILE", quota_file),
                 patch.object(image_handler, "_get_gemini_key_pool", return_value=ApiKeyPool([])),
-                patch.object(image_handler, "_qwen_image_limiter", RateLimiter(0)),
-                patch.object(image_handler, "_qwen_image_sem", Semaphore(1)),
+                patch.object(image_handler, "_ai_image_limiter", RateLimiter(0)),
+                patch.object(image_handler, "_ai_image_sem", Semaphore(1)),
                 patch.object(requests, "post", side_effect=fake_post),
             ):
-                image_handler.reset_qwen_daily_quota()
+                image_handler.reset_ai_image_daily_quota()
                 body_path = image_handler._try_gemini_image_gen("磨砂玻璃天平", tmpdir, purpose="body")
                 cover_path = image_handler._try_gemini_image_gen("磨砂玻璃天平", tmpdir, purpose="cover")
 
@@ -641,12 +651,12 @@ class TestGeminiImageProvider(unittest.TestCase):
                 patch.object(config, "GEMINI_IMAGE_SERVICE_URL", "https://image-proxy.example.com/api/generate"),
                 patch.object(config, "GEMINI_PROXY_TOKEN", "edge-token-only"),
                 patch.object(config, "GEMINI_IMAGE_FALLBACK_TO_QWEN", True),
-                patch.object(config, "QWEN_IMAGE_DAILY_LIMIT", 6),
-                patch.object(image_handler, "_QWEN_QUOTA_FILE", quota_file),
+                patch.object(config, "AI_IMAGE_DAILY_LIMIT", 6),
+                patch.object(image_handler, "_AI_IMAGE_QUOTA_FILE", quota_file),
                 patch.object(image_handler, "_get_gemini_key_pool", return_value=ApiKeyPool([])),
                 patch.object(image_handler, "_get_qwen_key_pool", return_value=ApiKeyPool(["qwen-1"])),
-                patch.object(image_handler, "_qwen_image_limiter", RateLimiter(0)),
-                patch.object(image_handler, "_qwen_image_sem", Semaphore(1)),
+                patch.object(image_handler, "_ai_image_limiter", RateLimiter(0)),
+                patch.object(image_handler, "_ai_image_sem", Semaphore(1)),
                 patch.object(image_handler, "_image_sources_status", {
                     "gemini": {"status": True, "last_check": 0},
                     "qwen": {"status": True, "last_check": 0},
@@ -655,9 +665,9 @@ class TestGeminiImageProvider(unittest.TestCase):
                 patch.object(image_handler, "_qwen_post_with_rotation", return_value=(200, qwen_resp)) as mock_qwen,
                 patch("core.shared.runtime.cancel_event.wait", return_value=False),
             ):
-                image_handler.reset_qwen_daily_quota()
+                image_handler.reset_ai_image_daily_quota()
                 result = image_handler._download_free_image("私有服务降级", tmpdir, purpose="body", max_retries=2)
-                usage = image_handler.get_qwen_daily_usage()
+                usage = image_handler.get_ai_image_daily_usage()
 
             self.assertIsNotNone(result)
             self.assertTrue(Path(result).exists())
@@ -694,14 +704,14 @@ class TestGeminiImageProvider(unittest.TestCase):
                 patch.object(config, "IMAGE_GEN_MODEL", "gemini-nano-banana-2.1"),
                 patch.object(config, "GEMINI_IMAGE_SERVICE_URL", "https://image-proxy.example.com/api/generate"),
                 patch.object(config, "GEMINI_PROXY_TOKEN", "edge-token-only"),
-                patch.object(config, "QWEN_IMAGE_DAILY_LIMIT", 6),
-                patch.object(image_handler, "_QWEN_QUOTA_FILE", quota_file),
+                patch.object(config, "AI_IMAGE_DAILY_LIMIT", 6),
+                patch.object(image_handler, "_AI_IMAGE_QUOTA_FILE", quota_file),
                 patch.object(image_handler, "_get_gemini_key_pool", return_value=ApiKeyPool([])),
-                patch.object(image_handler, "_qwen_image_limiter", RateLimiter(0)),
-                patch.object(image_handler, "_qwen_image_sem", Semaphore(1)),
+                patch.object(image_handler, "_ai_image_limiter", RateLimiter(0)),
+                patch.object(image_handler, "_ai_image_sem", Semaphore(1)),
                 patch.object(requests, "post", side_effect=fake_post),
             ):
-                image_handler.reset_qwen_daily_quota()
+                image_handler.reset_ai_image_daily_quota()
                 out = image_handler._try_gemini_image_redraw(str(webp_path), "重绘", tmpdir)
 
             self.assertIsNotNone(out)
@@ -790,11 +800,11 @@ class TestGeminiImageProvider(unittest.TestCase):
             with (
                 patch.object(config, "IMAGE_GEN_MODEL", "qwen-image-3.0-pro"),
                 patch.object(config, "QWEN_IMAGE_MODEL", "qwen-image-3.0"),
-                patch.object(config, "QWEN_IMAGE_DAILY_LIMIT", 6),
-                patch.object(image_handler, "_QWEN_QUOTA_FILE", quota_file),
+                patch.object(config, "AI_IMAGE_DAILY_LIMIT", 6),
+                patch.object(image_handler, "_AI_IMAGE_QUOTA_FILE", quota_file),
                 patch.object(image_handler, "_qwen_post_with_rotation", return_value=(500, None)) as mock_qpost,
             ):
-                image_handler.reset_qwen_daily_quota()
+                image_handler.reset_ai_image_daily_quota()
                 image_handler._try_qwen_image_gen("千问Pro路由", tmpdir)
             self.assertEqual(mock_qpost.call_args.args[1]["model"], "qwen-image-3.0-pro")
 
@@ -824,7 +834,7 @@ class TestGeminiImageProvider(unittest.TestCase):
             patch.object(config, "IMAGE_GEN_MODEL", "gemini-nano-banana-2.1"),
             patch.object(config, "GEMINI_IMAGE_SERVICE_URL", "https://image-proxy.example.com/api/generate"),
             patch.object(image_handler, "get_sd_api_url", return_value=None),
-            patch.object(image_handler, "get_qwen_daily_usage", return_value={"date": "2026-11-26", "used": 1, "limit": 6, "remaining": 5}),
+            patch.object(image_handler, "get_ai_image_daily_usage", return_value={"date": "2026-11-26", "used": 1, "limit": 6, "remaining": 5}),
         ):
             webui.app.config["TESTING"] = True
             client = webui.app.test_client()
@@ -835,6 +845,39 @@ class TestGeminiImageProvider(unittest.TestCase):
             self.assertEqual(body["provider"], "gemini")
             self.assertEqual(body["active_model"], "gemini-nano-banana-2.1")
             self.assertEqual(body["daily_usage"]["used"], 1)
+
+    def test_unified_ai_image_names_and_legacy_quota_migration(self):
+        import json
+        import os
+        import config
+        from utils import image_handler
+
+        self.assertEqual(config.AI_IMAGE_DAILY_LIMIT, config.QWEN_IMAGE_DAILY_LIMIT)
+        self.assertEqual(config.AI_IMAGE_MIN_INTERVAL, config.QWEN_IMAGE_MIN_INTERVAL)
+        self.assertEqual(config.AI_IMAGE_MAX_CONCURRENCY, config.QWEN_IMAGE_MAX_CONCURRENCY)
+        self.assertIs(image_handler.get_ai_image_daily_usage, image_handler.get_qwen_daily_usage)
+        self.assertIs(image_handler.reset_ai_image_daily_quota, image_handler.reset_qwen_daily_quota)
+        self.assertIs(image_handler.is_ai_image_quota_exhausted, image_handler.is_qwen_quota_exhausted)
+        self.assertIs(image_handler.ai_prompt_context, image_handler.qwen_prompt_context)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            orig_cwd = os.getcwd()
+            os.chdir(tmpdir)
+            try:
+                Path("data").mkdir(parents=True, exist_ok=True)
+                today = image_handler._today_str()
+                legacy_file = Path("data") / "qwen_image_quota.json"
+                new_file = Path("data") / "ai_image_quota.json"
+                legacy_file.write_text(json.dumps({"date": today, "count": 4}), encoding="utf-8")
+
+                with patch.dict(os.environ, {}, clear=False), patch.object(config, "AI_IMAGE_DAILY_LIMIT", 6):
+                    os.environ.pop("PYTEST_CURRENT_TEST", None)
+                    self.assertEqual(image_handler.get_ai_image_daily_usage()["used"], 4)
+                    self.assertTrue(image_handler._reserve_ai_image_daily_quota(1))
+                    self.assertTrue(new_file.exists())
+                    self.assertEqual(json.loads(new_file.read_text(encoding="utf-8"))["count"], 5)
+            finally:
+                os.chdir(orig_cwd)
 
 
 if __name__ == "__main__":

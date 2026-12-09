@@ -54,4 +54,5 @@ data/cache/
 data/markdown/*.md
 !data/markdown/sample_article_with_placeholders.md
 data/review_locks/
+data/ai_image_quota.json
 data/qwen_image_quota.json

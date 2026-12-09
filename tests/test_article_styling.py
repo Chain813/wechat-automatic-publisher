@@ -98,7 +98,7 @@ class TestArticleStyling(unittest.TestCase):
         with patch("config.IMAGE_GEN_MODEL", "qwen-image-3.0"), patch(
             "config.GEMINI_IMAGE_SIZE", "4K"
         ), patch("config.GEMINI_IMAGE_SERVICE_URL", "https://example.test/generate"), patch(
-            "utils.image_handler._reserve_qwen_daily_quota", return_value=True
+            "utils.image_handler._reserve_ai_image_daily_quota", return_value=True
         ) as reserve, patch(
             "utils.image_handler._gemini_service_post", return_value=(200, "image/jpeg", b"test")
         ) as post, patch("utils.image_handler._save_verified_image_bytes", return_value="diagram.jpg"):

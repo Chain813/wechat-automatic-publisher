@@ -519,13 +519,15 @@ def _save_image_from_url(url, target_dir, prefix="img", timeout=30):
 
 _qwen_pool_lock = threading.Lock()
 _qwen_key_pool = None
-_qwen_image_limiter = None
-_qwen_image_sem = None
+_ai_throttle_lock = threading.Lock()
+_ai_image_limiter = None
+_ai_image_sem = None
 
-_qwen_quota_lock = threading.Lock()
-_DEFAULT_QWEN_QUOTA_FILE = Path("data") / "qwen_image_quota.json"
-_QWEN_QUOTA_FILE = _DEFAULT_QWEN_QUOTA_FILE
-_qwen_memory_quota = {}
+_ai_image_quota_lock = threading.Lock()
+_DEFAULT_AI_IMAGE_QUOTA_FILE = Path("data") / "ai_image_quota.json"
+_LEGACY_QWEN_QUOTA_FILE = Path("data") / "qwen_image_quota.json"
+_AI_IMAGE_QUOTA_FILE = _DEFAULT_AI_IMAGE_QUOTA_FILE
+_ai_image_memory_quota = {}
 
 
 def _today_str() -> str:
@@ -533,7 +535,7 @@ def _today_str() -> str:
 
 
 def _use_memory_quota() -> bool:
-    return bool(os.getenv("PYTEST_CURRENT_TEST")) and _QWEN_QUOTA_FILE == _DEFAULT_QWEN_QUOTA_FILE
+    return bool(os.getenv("PYTEST_CURRENT_TEST")) and _AI_IMAGE_QUOTA_FILE == _DEFAULT_AI_IMAGE_QUOTA_FILE
 
 
 def _memory_quota_key(today: str) -> tuple:
@@ -541,17 +543,22 @@ def _memory_quota_key(today: str) -> tuple:
     return (today, test_id)
 
 
-def _get_qwen_daily_limit() -> int:
+def _get_ai_image_daily_limit() -> int:
     try:
-        return max(0, int(getattr(config, "QWEN_IMAGE_DAILY_LIMIT", 6)))
+        val = getattr(config, "AI_IMAGE_DAILY_LIMIT", None)
+        if val is None:
+            val = getattr(config, "QWEN_IMAGE_DAILY_LIMIT", 6)
+        return max(0, int(val))
     except (TypeError, ValueError):
         return 6
 
 
-def _load_qwen_daily_count_unlocked(today: str) -> int:
+def _load_ai_image_daily_count_unlocked(today: str) -> int:
     if _use_memory_quota():
-        return int(_qwen_memory_quota.get(_memory_quota_key(today), 0))
-    quota_path = Path(_QWEN_QUOTA_FILE)
+        return int(_ai_image_memory_quota.get(_memory_quota_key(today), 0))
+    quota_path = Path(_AI_IMAGE_QUOTA_FILE)
+    if not quota_path.exists() and quota_path == _DEFAULT_AI_IMAGE_QUOTA_FILE and _LEGACY_QWEN_QUOTA_FILE.exists():
+        quota_path = _LEGACY_QWEN_QUOTA_FILE
     if not quota_path.exists():
         return 0
     try:
@@ -563,12 +570,12 @@ def _load_qwen_daily_count_unlocked(today: str) -> int:
     return 0
 
 
-def _save_qwen_daily_count_unlocked(today: str, count: int) -> None:
+def _save_ai_image_daily_count_unlocked(today: str, count: int) -> None:
     safe_count = max(0, int(count))
     if _use_memory_quota():
-        _qwen_memory_quota[_memory_quota_key(today)] = safe_count
+        _ai_image_memory_quota[_memory_quota_key(today)] = safe_count
         return
-    quota_path = Path(_QWEN_QUOTA_FILE)
+    quota_path = Path(_AI_IMAGE_QUOTA_FILE)
     quota_path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps({"date": today, "count": safe_count}, ensure_ascii=False)
     with tempfile.NamedTemporaryFile(
@@ -579,25 +586,29 @@ def _save_qwen_daily_count_unlocked(today: str, count: int) -> None:
     os.replace(tmp_path, quota_path)
 
 
-def reset_qwen_daily_quota() -> None:
-    """重置当日 Qwen-Image 生图计数（测试与运维使用）。"""
-    with _qwen_quota_lock:
-        _qwen_memory_quota.clear()
+def reset_ai_image_daily_quota() -> None:
+    """重置当日云端 AI 生图计数（测试与运维使用）。"""
+    with _ai_image_quota_lock:
+        _ai_image_memory_quota.clear()
         if not _use_memory_quota():
-            quota_path = Path(_QWEN_QUOTA_FILE)
-            if quota_path.exists():
-                try:
-                    quota_path.unlink()
-                except OSError:
-                    _save_qwen_daily_count_unlocked(_today_str(), 0)
+            targets = [Path(_AI_IMAGE_QUOTA_FILE)]
+            if _AI_IMAGE_QUOTA_FILE == _DEFAULT_AI_IMAGE_QUOTA_FILE:
+                targets.append(_LEGACY_QWEN_QUOTA_FILE)
+            for quota_path in targets:
+                if quota_path.exists():
+                    try:
+                        quota_path.unlink()
+                    except OSError:
+                        if quota_path == Path(_AI_IMAGE_QUOTA_FILE):
+                            _save_ai_image_daily_count_unlocked(_today_str(), 0)
 
 
-def get_qwen_daily_usage() -> dict:
-    """返回当日 Qwen-Image 付费生图配额使用情况。"""
+def get_ai_image_daily_usage() -> dict:
+    """返回当日云端 AI 生图配额使用情况。"""
     today = _today_str()
-    limit = _get_qwen_daily_limit()
-    with _qwen_quota_lock:
-        used = _load_qwen_daily_count_unlocked(today)
+    limit = _get_ai_image_daily_limit()
+    with _ai_image_quota_lock:
+        used = _load_ai_image_daily_count_unlocked(today)
     return {
         "date": today,
         "used": used,
@@ -606,53 +617,63 @@ def get_qwen_daily_usage() -> dict:
     }
 
 
-def is_qwen_quota_exhausted(needed: int = 1) -> bool:
-    """判断当日 Qwen-Image 付费生图额度是否已耗尽或被禁用。"""
-    limit = _get_qwen_daily_limit()
+def is_ai_image_quota_exhausted(needed: int = 1) -> bool:
+    """判断当日云端 AI 生图额度是否已耗尽或被禁用。"""
+    limit = _get_ai_image_daily_limit()
     if limit <= 0:
         return True
     today = _today_str()
-    with _qwen_quota_lock:
-        used = _load_qwen_daily_count_unlocked(today)
+    with _ai_image_quota_lock:
+        used = _load_ai_image_daily_count_unlocked(today)
     return (used + max(1, int(needed))) > limit
 
 
-def _reserve_qwen_daily_quota(count: int = 1) -> bool:
-    """原子预占当日生图配额；超出硬上限时触发成本熔断。"""
+def _reserve_ai_image_daily_quota(count: int = 1) -> bool:
+    """原子预占当日云端 AI 生图配额；超出硬上限时触发成本熔断。"""
     needed = max(1, int(count))
-    limit = _get_qwen_daily_limit()
+    limit = _get_ai_image_daily_limit()
     today = _today_str()
-    with _qwen_quota_lock:
-        used = _load_qwen_daily_count_unlocked(today)
+    with _ai_image_quota_lock:
+        used = _load_ai_image_daily_count_unlocked(today)
         if limit <= 0 or (used + needed) > limit:
             logger.warning(
-                "  [成本熔断] 今日 Qwen-Image 生图已达上限 ({}/{})，跳过云端付费生图",
+                "  [成本熔断] 今日云端 AI 生图已达上限 ({}/{})，跳过云端付费生图",
                 used,
                 limit,
             )
             return False
-        _save_qwen_daily_count_unlocked(today, used + needed)
+        _save_ai_image_daily_count_unlocked(today, used + needed)
         return True
 
 
-def _release_qwen_daily_quota(count: int = 1) -> None:
+def _release_ai_image_daily_quota(count: int = 1) -> None:
     """生图请求未成功返回 HTTP 200 时退还预占配额。"""
     needed = max(1, int(count))
     today = _today_str()
-    with _qwen_quota_lock:
-        used = _load_qwen_daily_count_unlocked(today)
-        _save_qwen_daily_count_unlocked(today, max(0, used - needed))
+    with _ai_image_quota_lock:
+        used = _load_ai_image_daily_count_unlocked(today)
+        _save_ai_image_daily_count_unlocked(today, max(0, used - needed))
 
 
-def _qwen_image_throttle():
-    """懒加载生图节流器 + 并发信号量（按 config 可调）"""
-    global _qwen_image_limiter, _qwen_image_sem
-    with _qwen_pool_lock:
-        if _qwen_image_sem is None:
-            from config import QWEN_IMAGE_MIN_INTERVAL, QWEN_IMAGE_MAX_CONCURRENCY
-            _qwen_image_limiter = RateLimiter(QWEN_IMAGE_MIN_INTERVAL)
-            _qwen_image_sem = threading.Semaphore(max(1, QWEN_IMAGE_MAX_CONCURRENCY))
-        return _qwen_image_limiter, _qwen_image_sem
+def _ai_image_throttle():
+    """懒加载云端生图节流器 + 并发信号量（按 config 可调）"""
+    global _ai_image_limiter, _ai_image_sem
+    with _ai_throttle_lock:
+        if _ai_image_sem is None:
+            interval = getattr(config, "AI_IMAGE_MIN_INTERVAL", getattr(config, "QWEN_IMAGE_MIN_INTERVAL", 4))
+            conc = getattr(config, "AI_IMAGE_MAX_CONCURRENCY", getattr(config, "QWEN_IMAGE_MAX_CONCURRENCY", 1))
+            _ai_image_limiter = RateLimiter(interval)
+            _ai_image_sem = threading.Semaphore(max(1, conc))
+        return _ai_image_limiter, _ai_image_sem
+
+
+# 向后兼容旧限额与限流别名
+reset_qwen_daily_quota = reset_ai_image_daily_quota
+get_qwen_daily_usage = get_ai_image_daily_usage
+is_qwen_quota_exhausted = is_ai_image_quota_exhausted
+_reserve_qwen_daily_quota = _reserve_ai_image_daily_quota
+_release_qwen_daily_quota = _release_ai_image_daily_quota
+_qwen_image_throttle = _ai_image_throttle
 
 
 def _get_qwen_key_pool():
@@ -764,7 +785,7 @@ def _qwen_post_with_rotation(base_url, body, timeout):
     for _ in range(max_attempts):
         check_cancelled()
         try:
-            limiter, sem = _qwen_image_throttle()
+            limiter, sem = _ai_image_throttle()
             while not sem.acquire(timeout=0.1):
                 check_cancelled()
             try:
@@ -812,7 +833,7 @@ def _try_qwen_image_batch(prompt, target_dir, count, width=900, height=500):
     from config import QWEN_IMAGE_API_BASE, QWEN_IMAGE_MODEL, QWEN_IMAGE_TIMEOUT, QWEN_IMAGE_SIZE
     import base64
     req_count = max(1, int(count))
-    if not _reserve_qwen_daily_quota(req_count):
+    if not _reserve_ai_image_daily_quota(req_count):
         return []
     body = {
         "model": QWEN_IMAGE_MODEL,
@@ -826,10 +847,10 @@ def _try_qwen_image_batch(prompt, target_dir, count, width=900, height=500):
     try:
         status, data = _qwen_post_with_rotation(QWEN_IMAGE_API_BASE, body, QWEN_IMAGE_TIMEOUT)
     except BaseException:
-        _release_qwen_daily_quota(req_count)
+        _release_ai_image_daily_quota(req_count)
         raise
     if status != 200 or not data:
-        _release_qwen_daily_quota(req_count)
+        _release_ai_image_daily_quota(req_count)
         logger.warning("  批量生图失败 HTTP {}", status)
         return []
     choices = ((data.get("output") or {}).get("choices") or [])
@@ -894,7 +915,7 @@ def generate_article_images_batch(title, article_text, keywords, save_dir="asset
     return result
 
 
-_qwen_prompt_tls = threading.local()
+_ai_prompt_tls = threading.local()
 
 _SLOT_LAYOUT_ARCHETYPES = (
     (
@@ -932,10 +953,10 @@ def _has_forbidden_render_directive(text: str) -> bool:
 
 
 @contextmanager
-def qwen_prompt_context(article_title="", section_context="", slot_index=0):
+def ai_prompt_context(article_title="", section_context="", slot_index=0):
     """线程局部生图上下文：在不破坏 download_image 签名的前提下，将文章标题、所在小节正文与图位序号透传给提示词导演。"""
-    prev = getattr(_qwen_prompt_tls, "ctx", None)
-    _qwen_prompt_tls.ctx = {
+    prev = getattr(_ai_prompt_tls, "ctx", None)
+    _ai_prompt_tls.ctx = {
         "article_title": (article_title or "").strip(),
         "section_context": (section_context or "").strip(),
         "slot_index": int(slot_index or 0),
@@ -944,18 +965,22 @@ def qwen_prompt_context(article_title="", section_context="", slot_index=0):
         yield
     finally:
         if prev is None:
-            if hasattr(_qwen_prompt_tls, "ctx"):
-                delattr(_qwen_prompt_tls, "ctx")
+            if hasattr(_ai_prompt_tls, "ctx"):
+                delattr(_ai_prompt_tls, "ctx")
         else:
-            _qwen_prompt_tls.ctx = prev
+            _ai_prompt_tls.ctx = prev
 
 
-def get_qwen_prompt_context():
+def get_ai_prompt_context():
     """读取当前线程的生图上下文（若未设置则返回默认空结构）。"""
-    ctx = getattr(_qwen_prompt_tls, "ctx", None)
+    ctx = getattr(_ai_prompt_tls, "ctx", None)
     if not isinstance(ctx, dict):
         return {"article_title": "", "section_context": "", "slot_index": 0}
     return ctx
+
+
+qwen_prompt_context = ai_prompt_context
+get_qwen_prompt_context = get_ai_prompt_context
 
 
 def _can_use_llm_prompt_director():
@@ -997,12 +1022,12 @@ def _build_editorial_illustration_prompt(keyword, article_title="", slot_index=0
 _build_local_infographic_prompt = _build_editorial_illustration_prompt
 
 
-def _build_qwen_image_prompt(keyword, context=None, article_title=None, slot_index=None):
+def _build_ai_image_prompt(keyword, context=None, article_title=None, slot_index=None):
     """
-    为通义万相 Qwen-Image-3.0 构建杂志级纯视觉无字概念插画提示词。
+    为云端 AI 生图构建杂志级纯视觉无字概念插画提示词。
     优先使用轻量 LLM 结合文章标题与所在小节上下文提炼单一具象视觉隐喻，失败或越界时平滑回退本地纯视觉模板。
     """
-    tls_ctx = get_qwen_prompt_context()
+    tls_ctx = get_ai_prompt_context()
     eff_title = (article_title if article_title is not None else tls_ctx.get("article_title", "")) or ""
     eff_section = (context if context is not None else tls_ctx.get("section_context", "")) or ""
     eff_slot = int(slot_index if slot_index is not None else tls_ctx.get("slot_index", 0))
@@ -1065,6 +1090,9 @@ def _build_qwen_image_prompt(keyword, context=None, article_title=None, slot_ind
     return _build_editorial_illustration_prompt(clean_kw, eff_title, eff_slot)
 
 
+_build_qwen_image_prompt = _build_ai_image_prompt
+
+
 def _parse_qwen_image_response(data, target_dir, prefix):
     """解析 Qwen-Image 生成结果（content[].image 为 URL 或 base64 data URI），返回本地路径"""
     import base64
@@ -1092,7 +1120,7 @@ def _parse_qwen_image_response(data, target_dir, prefix):
 
 def _build_editorial_prompt_for_purpose(keyword, purpose="body"):
     """按用途（正文 16:9 / 封面 21:9）微调杂志级纯视觉无字提示词。"""
-    prompt = _build_qwen_image_prompt(keyword)
+    prompt = _build_ai_image_prompt(keyword)
     if purpose == "cover":
         aspect = _resolve_gemini_aspect_ratio("cover")
         if aspect == "21:9":
@@ -1118,7 +1146,7 @@ def _gemini_service_post(payload: dict, timeout: int):
         headers["X-Proxy-Token"] = proxy_token
 
     try:
-        limiter, sem = _qwen_image_throttle()
+        limiter, sem = _ai_image_throttle()
         while not sem.acquire(timeout=0.1):
             check_cancelled()
         try:
@@ -1150,7 +1178,7 @@ def _gemini_post_with_rotation(path, body, timeout):
         check_cancelled()
         key = ""
         try:
-            limiter, sem = _qwen_image_throttle()
+            limiter, sem = _ai_image_throttle()
             while not sem.acquire(timeout=0.1):
                 check_cancelled()
             try:
@@ -1259,7 +1287,7 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
     """Google Gemini Nano Banana 2.1 文本生图（支持私有生图微服务或直连 Interactions REST，共享每日配额熔断器）。"""
     if not _has_gemini_backend():
         return None
-    if not _reserve_qwen_daily_quota(1):
+    if not _reserve_ai_image_daily_quota(1):
         return None
 
     if purpose == "diagram":
@@ -1319,11 +1347,11 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
         try:
             status, ctype, raw_bytes = _gemini_service_post(svc_payload, timeout)
         except BaseException:
-            _release_qwen_daily_quota(1)
+            _release_ai_image_daily_quota(1)
             raise
 
         if status != 200 or not raw_bytes:
-            _release_qwen_daily_quota(1)
+            _release_ai_image_daily_quota(1)
             err_preview = raw_bytes.decode("utf-8", errors="ignore")[:200] if raw_bytes else ""
             logger.warning("  Gemini 私有生图服务失败 HTTP {} {}", status, err_preview)
             return None
@@ -1357,11 +1385,11 @@ def _try_gemini_image_gen(keyword, target_dir, purpose="body", width=900, height
     try:
         status, data = _gemini_post_with_rotation("/v1beta/interactions", body, timeout)
     except BaseException:
-        _release_qwen_daily_quota(1)
+        _release_ai_image_daily_quota(1)
         raise
 
     if status != 200 or not data:
-        _release_qwen_daily_quota(1)
+        _release_ai_image_daily_quota(1)
         logger.warning("  Gemini 生图失败 HTTP {}", status)
         return None
 
@@ -1385,7 +1413,7 @@ def _try_gemini_image_redraw(image_path, instruction, target_dir, width=900, hei
     """基于参考图使用 Gemini Nano Banana 进行合规二次创作重绘。"""
     if not image_path or not os.path.exists(image_path) or not _has_gemini_backend():
         return None
-    if not _reserve_qwen_daily_quota(1):
+    if not _reserve_ai_image_daily_quota(1):
         return None
 
     model = _get_active_gemini_model()
@@ -1415,10 +1443,10 @@ def _try_gemini_image_redraw(image_path, instruction, target_dir, width=900, hei
         try:
             status, ctype, raw_bytes = _gemini_service_post(svc_payload, timeout)
         except BaseException:
-            _release_qwen_daily_quota(1)
+            _release_ai_image_daily_quota(1)
             raise
         if status != 200 or not raw_bytes:
-            _release_qwen_daily_quota(1)
+            _release_ai_image_daily_quota(1)
             logger.warning("  Gemini 私有服务重绘失败 HTTP {}", status)
             return None
         if ctype.startswith("image/"):
@@ -1444,11 +1472,11 @@ def _try_gemini_image_redraw(image_path, instruction, target_dir, width=900, hei
     try:
         status, data = _gemini_post_with_rotation("/v1beta/interactions", body, timeout)
     except BaseException:
-        _release_qwen_daily_quota(1)
+        _release_ai_image_daily_quota(1)
         raise
 
     if status != 200 or not data:
-        _release_qwen_daily_quota(1)
+        _release_ai_image_daily_quota(1)
         logger.warning("  Gemini 重绘失败 HTTP {}", status)
         return None
 
@@ -1476,9 +1504,9 @@ def _try_qwen_image_gen(keyword, target_dir, width=900, height=500):
     """通义万相 Qwen-Image-3.0 文本生图（DashScope/百炼，国内直连）"""
     from config import QWEN_IMAGE_API_BASE, QWEN_IMAGE_TIMEOUT, QWEN_IMAGE_SIZE
     qwen_model = _get_active_qwen_model()
-    if not _reserve_qwen_daily_quota(1):
+    if not _reserve_ai_image_daily_quota(1):
         return None
-    prompt = _build_qwen_image_prompt(keyword)
+    prompt = _build_ai_image_prompt(keyword)
     # 强制关闭云端 prompt_extend 以防 DashScope 自动改写提示词并往画面里塞随机汉字/流程图
     force_extend = os.getenv("QWEN_IMAGE_FORCE_PROMPT_EXTEND", "").strip().lower() in ("1", "true", "yes")
     use_prompt_extend = bool(force_extend)
@@ -1495,10 +1523,10 @@ def _try_qwen_image_gen(keyword, target_dir, width=900, height=500):
     try:
         status, data = _qwen_post_with_rotation(QWEN_IMAGE_API_BASE, body, QWEN_IMAGE_TIMEOUT)
     except BaseException:
-        _release_qwen_daily_quota(1)
+        _release_ai_image_daily_quota(1)
         raise
     if status != 200 or not data:
-        _release_qwen_daily_quota(1)
+        _release_ai_image_daily_quota(1)
         logger.warning("  Qwen-Image 生图失败 HTTP {}", status)
         return None
     return _parse_qwen_image_response(data, target_dir, "qwen")
@@ -1509,7 +1537,7 @@ def _try_qwen_image_redraw(image_path, instruction, target_dir, width=900, heigh
     from config import QWEN_IMAGE_API_BASE, QWEN_IMAGE_REDRAW_MODEL, QWEN_IMAGE_TIMEOUT, QWEN_IMAGE_SIZE
     if not image_path or not os.path.exists(image_path):
         return None
-    if not _reserve_qwen_daily_quota(1):
+    if not _reserve_ai_image_daily_quota(1):
         return None
     import base64
     mime = "image/png" if image_path.lower().endswith(".png") else "image/jpeg"
@@ -1531,10 +1559,10 @@ def _try_qwen_image_redraw(image_path, instruction, target_dir, width=900, heigh
     try:
         status, data = _qwen_post_with_rotation(QWEN_IMAGE_API_BASE, body, QWEN_IMAGE_TIMEOUT)
     except BaseException:
-        _release_qwen_daily_quota(1)
+        _release_ai_image_daily_quota(1)
         raise
     if status != 200 or not data:
-        _release_qwen_daily_quota(1)
+        _release_ai_image_daily_quota(1)
         logger.warning("  Qwen-Image 重绘失败 HTTP {}", status)
         return None
     return _parse_qwen_image_response(data, target_dir, "qwen_redraw")
@@ -1632,7 +1660,7 @@ def _download_free_image(keyword, save_dir, purpose="body", max_retries=3):
     if not providers:
         return None
 
-    if is_qwen_quota_exhausted():
+    if is_ai_image_quota_exhausted():
         logger.info("  [成本熔断] 当日云端 AI 生图额度已满或已禁用，跳过生图: '{}'", keyword)
         return None
 
@@ -1651,7 +1679,7 @@ def _download_free_image(keyword, save_dir, purpose="body", max_retries=3):
 
         for attempt in range(1, attempts + 1):
             check_cancelled()
-            if is_qwen_quota_exhausted():
+            if is_ai_image_quota_exhausted():
                 return None
             try:
                 if provider == "gemini":

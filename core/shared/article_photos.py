@@ -8,7 +8,7 @@ from loguru import logger
 
 import config
 from core.shared.runtime import WorkflowCancelled, check_cancelled
-from utils.image_handler import download_image, generate_default_cover, is_qwen_quota_exhausted, label_ai_cover, qwen_prompt_context
+from utils.image_handler import download_image, generate_default_cover, is_ai_image_quota_exhausted, label_ai_cover, ai_prompt_context
 from utils.image_handler import generate_jiyan_cover, generate_textless_cover
 from utils.source_photos import find_source_photo, prepare_photo_cover
 
@@ -52,7 +52,7 @@ def _is_infographic_brief(keyword):
 
 
 def _generate_with_context(keyword, directory, article_title="", section_context="", slot_index=0):
-    with qwen_prompt_context(
+    with ai_prompt_context(
         article_title=article_title,
         section_context=section_context,
         slot_index=slot_index,
@@ -218,7 +218,7 @@ def prepare_article_photos(keywords, publisher, cover_title=None, *, use_ai_firs
                 if index in figures or index not in slots:
                     continue
                 kw = slots[index]
-                if (index in overflow_indices or is_qwen_quota_exhausted()) and _is_structured_card_candidate(kw):
+                if (index in overflow_indices or is_ai_image_quota_exhausted()) and _is_structured_card_candidate(kw):
                     figures[index] = render_structured_info_card(kw)
 
         if cover_title and not thumb_id:

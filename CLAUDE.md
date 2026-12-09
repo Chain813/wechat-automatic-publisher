@@ -94,7 +94,7 @@ AutoWeChat 是企业级微信公众号 AI 全流程创作与合规发布工作�
 - 体系科普 Phase 3：`ThreadPoolExecutor(max_workers=min(4, len(optimized)))` 并行生成各章节
 - GitHub 配图：`_ensure_deep_images` 并行多种仓库截图与视觉来源
 - 技术图表渲染：`DIAGRAM_PARALLEL_WORKERS`（默认 `5`）控制图表并行渲染线程数
-- 通义生图限流：`QWEN_IMAGE_MAX_CONCURRENCY` 与 `QWEN_IMAGE_MIN_INTERVAL` 保护百炼 QPM 配额
+- 云端生图限流：`AI_IMAGE_MAX_CONCURRENCY` 与 `AI_IMAGE_MIN_INTERVAL` 控制 Nano Banana / 通义生图频率与并发（兼容旧名 `QWEN_IMAGE_*`）
 - 所有网络调用支持中断（`_interruptible_sleep` + `cancel_event` 检查）
 
 ### 文章格式与排版

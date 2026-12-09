@@ -103,9 +103,9 @@ def test_qwen_cancel_after_rate_limit_prevents_second_post(monkeypatch):
     import requests
     pool = ApiKeyPool(["one", "two"])
     monkeypatch.setattr(images, "_get_qwen_key_pool", lambda: pool)
-    monkeypatch.setattr(images, "_qwen_image_limiter", RateLimiter(0))
+    monkeypatch.setattr(images, "_ai_image_limiter", RateLimiter(0))
     from threading import Semaphore
-    monkeypatch.setattr(images, "_qwen_image_sem", Semaphore(1))
+    monkeypatch.setattr(images, "_ai_image_sem", Semaphore(1))
     def limited(*args, **kwargs):
         runtime.cancel_event.set()
         return Mock(status_code=429, text="rate limited")

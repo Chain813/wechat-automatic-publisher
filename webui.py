@@ -765,7 +765,7 @@ def handle_config():
             "DIAGRAM_PARALLEL_WORKERS": os.getenv("DIAGRAM_PARALLEL_WORKERS", "5"),
             "MAX_TOPICS_PER_RUN": os.getenv("MAX_TOPICS_PER_RUN", "1"),
             "MAX_AI_IMAGES_PER_ARTICLE": os.getenv("MAX_AI_IMAGES_PER_ARTICLE", "4"),
-            "QWEN_IMAGE_DAILY_LIMIT": os.getenv("QWEN_IMAGE_DAILY_LIMIT", "6"),
+            "AI_IMAGE_DAILY_LIMIT": (os.getenv("AI_IMAGE_DAILY_LIMIT") or "").strip() or (os.getenv("QWEN_IMAGE_DAILY_LIMIT") or "").strip() or "6",
         })
     else:
         data = request.json
@@ -788,7 +788,7 @@ def handle_config():
                      "IMAGE_PROVIDER", "IMAGE_GEN_MODEL", "GEMINI_API_KEY",
                      "GEMINI_API_BASE", "GEMINI_IMAGE_SERVICE_URL", "GEMINI_PROXY_TOKEN", "GEMINI_IMAGE_MODEL",
                      "GEMINI_IMAGE_SIZE", "DIAGRAM_PARALLEL_WORKERS",
-                     "MAX_TOPICS_PER_RUN", "MAX_AI_IMAGES_PER_ARTICLE", "QWEN_IMAGE_DAILY_LIMIT",
+                     "MAX_TOPICS_PER_RUN", "MAX_AI_IMAGES_PER_ARTICLE", "AI_IMAGE_DAILY_LIMIT", "QWEN_IMAGE_DAILY_LIMIT",
                      "GITHUB_TOKEN", "LLM_BASE_URL", "ENABLE_FACT_SEARCH",
                      "BRAND_NAME", "ARTICLE_AUTHOR"]:
             if key not in data:
@@ -807,6 +807,18 @@ def handle_config():
                 value = value.upper()
                 if value not in ("1K", "2K", "4K"):
                     value = "1K"
+            if key == "QWEN_IMAGE_DAILY_LIMIT":
+                if "AI_IMAGE_DAILY_LIMIT" in data:
+                    continue
+                set_key(env_file, "AI_IMAGE_DAILY_LIMIT", value)
+                if "QWEN_IMAGE_DAILY_LIMIT" in os.environ:
+                    set_key(env_file, "QWEN_IMAGE_DAILY_LIMIT", value)
+                continue
+            if key == "AI_IMAGE_DAILY_LIMIT":
+                set_key(env_file, "AI_IMAGE_DAILY_LIMIT", value)
+                if "QWEN_IMAGE_DAILY_LIMIT" in os.environ:
+                    set_key(env_file, "QWEN_IMAGE_DAILY_LIMIT", value)
+                continue
             set_key(env_file, key, value)
         load_dotenv(env_file, override=True)
 
@@ -885,9 +897,14 @@ def handle_config():
                     config.MAX_AI_IMAGES_PER_ARTICLE = max(0, min(5, int(os.getenv("MAX_AI_IMAGES_PER_ARTICLE", "4"))))
                 except (TypeError, ValueError):
                     pass
-            if hasattr(config, "QWEN_IMAGE_DAILY_LIMIT"):
+            if hasattr(config, "AI_IMAGE_DAILY_LIMIT") or hasattr(config, "QWEN_IMAGE_DAILY_LIMIT"):
                 try:
-                    config.QWEN_IMAGE_DAILY_LIMIT = max(0, min(50, int(os.getenv("QWEN_IMAGE_DAILY_LIMIT", "6"))))
+                    raw_daily_limit = (os.getenv("AI_IMAGE_DAILY_LIMIT") or "").strip() or (os.getenv("QWEN_IMAGE_DAILY_LIMIT") or "").strip() or "6"
+                    daily_limit = max(0, min(50, int(raw_daily_limit)))
+                    if hasattr(config, "AI_IMAGE_DAILY_LIMIT"):
+                        config.AI_IMAGE_DAILY_LIMIT = daily_limit
+                    if hasattr(config, "QWEN_IMAGE_DAILY_LIMIT"):
+                        config.QWEN_IMAGE_DAILY_LIMIT = daily_limit
                 except (TypeError, ValueError):
                     pass
             if hasattr(config, "BRAND_NAME") and os.getenv("BRAND_NAME"):
@@ -2757,12 +2774,12 @@ def get_sd_status():
             _get_qwen_key_pool,
             _has_gemini_backend,
             _is_gemini_image_preferred,
-            get_qwen_daily_usage,
+            get_ai_image_daily_usage,
             get_sd_api_url,
         )
 
         sd_url = get_sd_api_url()
-        daily_usage = get_qwen_daily_usage()
+        daily_usage = get_ai_image_daily_usage()
         provider_cfg = (getattr(config, "IMAGE_PROVIDER", "auto") or "auto").strip().lower()
         selected_model = (getattr(config, "IMAGE_GEN_MODEL", "") or "").strip().lower()
         has_gemini = _has_gemini_backend()
