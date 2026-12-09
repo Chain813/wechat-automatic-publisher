@@ -984,10 +984,13 @@ get_qwen_prompt_context = get_ai_prompt_context
 
 
 def _can_use_llm_prompt_director():
-    """是否允许调用轻量 DeepSeek 模型为通义万相 3.0 构建杂志级纯视觉隐喻提示词。"""
+    """是否允许调用轻量 DeepSeek 模型为云端 AI 生图构建杂志级纯视觉隐喻提示词。"""
     if os.getenv("PYTEST_CURRENT_TEST"):
         return False
-    if os.getenv("QWEN_IMAGE_LLM_PROMPT", "1").strip().lower() in ("0", "false", "no", "off"):
+    flag = os.getenv("AI_IMAGE_LLM_PROMPT")
+    if flag is None or flag.strip() == "":
+        flag = os.getenv("QWEN_IMAGE_LLM_PROMPT", "1")
+    if flag.strip().lower() in ("0", "false", "no", "off"):
         return False
     from config import LLM_API_KEY, LLM_API_KEYS
     return bool(LLM_API_KEY or LLM_API_KEYS)
@@ -1064,7 +1067,7 @@ def _build_ai_image_prompt(keyword, context=None, article_title=None, slot_index
                 f"核心意象线索：{clean_kw}\n"
                 f"构图原型：{archetype_name}（{archetype_desc}）\n"
                 f"所在小节正文摘录：\n{eff_section[:500] if eff_section else '（无额外摘录，请紧扣主题设计一个单一物理视觉隐喻）'}\n\n"
-                "请据此写出一段直接发给 Qwen-Image-3.0 的 16:9 纯视觉无字概念插画中文提示词："
+                "请据此写出一段直接发给云端生图模型的 16:9 纯视觉无字概念插画中文提示词："
                 "只描述具象物体、材质、光影与留白构图，绝不渲染任何文字、数字、箭头、流程图或分栏卡片。"
             )
             enhanced = call_deepseek_with_retry(
@@ -1085,7 +1088,7 @@ def _build_ai_image_prompt(keyword, context=None, article_title=None, slot_index
         except WorkflowCancelled:
             raise
         except Exception as e:
-            logger.warning("  LLM 视觉导演生成 Qwen-Image 提示词失败，回退本地纯视觉模板: {}", e)
+            logger.warning("  LLM 视觉导演生成 AI 视觉提示词失败，回退本地纯视觉模板: {}", e)
 
     return _build_editorial_illustration_prompt(clean_kw, eff_title, eff_slot)
 

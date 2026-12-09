@@ -45,7 +45,7 @@ function bindRedrawBar() {
     btn.disabled = true;
     const origHtml = btn.innerHTML;
     btn.innerHTML = `${icon('refresh', 14)} 抓图重绘中...`;
-    if (resultsBox) resultsBox.innerHTML = `<div style="padding:14px;font-size:13px;color:var(--text-secondary);display:flex;align-items:center;gap:8px;">${icon('refresh', 16)} 正在抓取参考图并使用 Qwen-Image 重绘...</div>`;
+    if (resultsBox) resultsBox.innerHTML = `<div style="padding:14px;font-size:13px;color:var(--text-secondary);display:flex;align-items:center;gap:8px;">${icon('refresh', 16)} 正在抓取参考图并使用 AI 重绘...</div>`;
 
     try {
       const data = await apiPost('/api/image-studio/redraw', { article_url: url, count: 4 });

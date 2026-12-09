@@ -1,6 +1,6 @@
 # AutoWeChat Docker Image
 # 云端精简版：不含 Chrome/Stable Diffusion
-# 配图采用通义万相 Qwen-Image-3.0，无密钥/限流时兜底本地 Pillow Linear Modern Light 矢量卡片
+# 配图优先采用 Gemini Nano Banana 2.1（降级通义万相 Qwen-Image-3.0），无密钥/限流时兜底本地 Pillow Linear Modern Light 矢量卡片
 
 FROM python:3.11-slim
 

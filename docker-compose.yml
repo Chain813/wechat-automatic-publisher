@@ -1,7 +1,7 @@
 version: "3.8"
 
 # ============================================
-#  云端模式（默认）：无本地 SD，配图由 Qwen-Image-3.0 与 Pillow 矢量卡片兜底
+#  云端模式（默认）：无本地 SD，配图由 Gemini Nano Banana 2.1 / Qwen-Image-3.0 与 Pillow 矢量卡片兜底
 #  启动：docker compose up -d
 # ============================================
 services:

@@ -2918,7 +2918,7 @@ def upload_studio_image():
 
 @app.route('/api/image-studio/redraw', methods=['POST'])
 def redraw_article_images():
-    """从公众号文章链接抓取参考图，用 Qwen-Image Pro 重绘为全新原创配图（合规二次创作）"""
+    """从公众号文章链接抓取参考图，使用 AI 生图引擎重绘为全新原创配图（优先 Gemini Nano Banana 2.1，失败降级 Qwen-Image Pro）"""
     data = request.get_json(silent=True) or {}
     article_url = str(data.get("article_url", "")).strip()
     try:

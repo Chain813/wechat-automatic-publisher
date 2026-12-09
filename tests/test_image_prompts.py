@@ -879,6 +879,27 @@ class TestGeminiImageProvider(unittest.TestCase):
             finally:
                 os.chdir(orig_cwd)
 
+    def test_ai_image_llm_prompt_toggle_and_legacy_fallback(self):
+        import os
+        import config
+        from utils import image_handler
+
+        with patch.dict(os.environ, {}, clear=False), patch.object(config, "LLM_API_KEY", "sk-test"):
+            os.environ.pop("PYTEST_CURRENT_TEST", None)
+            os.environ.pop("AI_IMAGE_LLM_PROMPT", None)
+            os.environ.pop("QWEN_IMAGE_LLM_PROMPT", None)
+            self.assertTrue(image_handler._can_use_llm_prompt_director())
+
+            os.environ["AI_IMAGE_LLM_PROMPT"] = "0"
+            self.assertFalse(image_handler._can_use_llm_prompt_director())
+
+            os.environ["AI_IMAGE_LLM_PROMPT"] = "1"
+            os.environ["QWEN_IMAGE_LLM_PROMPT"] = "0"
+            self.assertTrue(image_handler._can_use_llm_prompt_director())
+
+            os.environ.pop("AI_IMAGE_LLM_PROMPT", None)
+            self.assertFalse(image_handler._can_use_llm_prompt_director())
+
 
 if __name__ == "__main__":
     unittest.main()

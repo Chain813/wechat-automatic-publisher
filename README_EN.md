@@ -78,7 +78,7 @@ flowchart TD
 ### 3. Credited Photos, Project Screenshots and Technical Diagrams
 
 - Hotspot articles and Daily Knowledge search Openverse for the physical subject in each illustration slot. For example, `【此处插入配图：rooftop solar panels】` searches for rooftop solar panels. Captions include the work title, creator, license and original page. Resizing preserves the full frame and watermark.
-- If a slot has no suitable photo, Qwen or an enabled local Stable Diffusion service generates an illustration captioned “AI 示意图”. Covers prefer available photos. When an AI illustration becomes the cover, the label is embedded in the image. If generation also fails, the slot is omitted and a branded card can serve as the cover. GitHub articles prefer project images and screenshots. Educational series use their fixed cover and diagrams.
+- If a slot has no suitable photo (or in AI-first hotspot mode), Google Gemini `Nano Banana 2.1` (with automatic fallback to Qwen-Image-3.0 or an enabled local Stable Diffusion service) generates covers, diagrams, or conceptual illustrations captioned “AI 示意图” / “封面由 AI 生成”. When generation is unavailable or hits the article/daily budget (`MAX_AI_IMAGES_PER_ARTICLE=4`, `AI_IMAGE_DAILY_LIMIT=6`), slots fall back to zero-cost structured cards or textless covers. GitHub articles prefer project images and screenshots. Educational series use their fixed cover and diagrams/charts.
 - **Parallel Diagram & Formula Rendering (`utils/diagram_gen.py`)**: Renders up to `DIAGRAM_PARALLEL_WORKERS=5` charts concurrently with WeChat-safe opaque white backgrounds:
   - **High-Fidelity**: `Mermaid` (`mermaid.ink` API with local [`utils/html_render.py`](utils/html_render.py) Selenium fallback) and `HTML + Tailwind + KaTeX` dashboards/formulas.
   - **Lite Fallbacks**: `Graphviz DOT` ([`utils/lite_render.py`](utils/lite_render.py)) and `Matplotlib` structured cards (formula, comparison, and summary cards) unified under the Linear Modern Light palette (`#FFFFFF`, `#F8F9FB`, `#4F5BD5`).
@@ -109,7 +109,7 @@ Built as a zero-build native ES Module SPA ([`static/js/main.js`](static/js/main
 | **`console`** | Console | 4-workflow tabs, Start/Pause/Resume/Stop, Preheat Cache, Prompt Cache telemetry strip, 4-phase pipeline stepper, Timeline Accordion vs. Raw logs, Knowledge Graph card & Live Pulse |
 | **`graph`** | Knowledge Graph | Interactive DAG explorer, Tier 1–4 filters, vertical pack switcher, custom JSON import, WeChat published sync, node inspector drawer (`Generate Now`, mark published/draft/reset) |
 | **`audit`** | Audit Workbench | HITL quality gate queue (`All / Pending / Approved / Drafted / Published`), HTML article preview modal, direct draft push (`/api/review/approve`), batch delete |
-| **`image`** | Image Studio | WeChat article URL scraping & compliant redraw (`Qwen-Image-3.0-Pro`), Markdown prompt extraction, HTML5 drag-and-drop upload, 1:1 mobile WeChat preview |
+| **`image`** | Image Studio | WeChat article URL scraping & compliant redraw (`Nano Banana 2.1` -> `Qwen-Image-3.0-Pro`), Markdown prompt extraction, HTML5 drag-and-drop upload, 1:1 mobile WeChat preview |
 | **`ops`** | Ops & Settings | 3 sub-tabs: **Sources** (12-feed health matrix & probe), **Schedule** (APScheduler cron config for 4 workflows), **Settings** (hot-reload WeChat, LLM, DashScope, SD & concurrency settings) |
 
 ---
@@ -161,7 +161,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Set your **LLM API key** and **WeChat app ID and secret** in `.env`. Openverse supports anonymous photo search. Set a **DashScope key** to use Qwen for fallback illustrations and AI redraw in Image Studio.
+Set your **LLM API key** and **WeChat app ID and secret** in `.env`. Openverse supports anonymous photo search. Set `GEMINI_API_KEY` (or `GEMINI_IMAGE_SERVICE_URL`) for primary `Nano Banana 2.1` generation, and optionally set a **DashScope key** for Qwen fallback illustrations and vision checks.
 
 > [!NOTE]
 > **WeChat IP Whitelist**: Add your server or local machine's public egress IP to the **API IP Whitelist** in the WeChat Official Account admin panel before pushing drafts.
@@ -195,16 +195,20 @@ All settings are defined in [`config.py`](config.py):
 | `LLM_API_KEY` / `LLM_API_KEYS` | Single LLM key or comma-separated pool for automatic rotation | `""` |
 | `LLM_BASE_URL` | OpenAI-compatible API endpoint | `https://api.deepseek.com` |
 | `LLM_MODEL` | Default LLM model | `deepseek-v4-flash` |
-| `LLM_TEMPERATURE` / `LLM_MAX_TOKENS` | Sampling temperature & max token budget | `0.75` / `8192` |
+| `LLM_TEMPERATURE` / `LLM_MAX_TOKENS` | Sampling temperature & max token budget | `0.75` / `16384` |
+| `IMAGE_PROVIDER` / `IMAGE_GEN_MODEL` | Cloud image routing & primary model | `auto` / `gemini-nano-banana-2.1` |
+| `GEMINI_API_KEY` / `GEMINI_IMAGE_SERVICE_URL` | Gemini API key or private Edge image service URL | `""` / `""` |
+| `MAX_AI_IMAGES_PER_ARTICLE` / `AI_IMAGE_DAILY_LIMIT` | Per-article & daily cloud AI image hard caps (legacy `QWEN_IMAGE_DAILY_LIMIT` supported) | `4` / `6` |
+| `AI_IMAGE_MIN_INTERVAL` / `AI_IMAGE_MAX_CONCURRENCY` | Minimum interval (s) & concurrency cap for cloud AI image calls | `4.0` / `1` |
 | `DASHSCOPE_API_KEY` / `DASHSCOPE_API_KEYS` | Single DashScope key or comma-separated rotation pool | `""` |
-| `IMAGE_GEN_MODEL` / `QWEN_IMAGE_MODEL` | Default AI image generation model | `qwen-image-3.0` |
-| `QWEN_IMAGE_REDRAW_MODEL` | Image Studio redraw model | `qwen-image-3.0-pro` |
+| `QWEN_IMAGE_MODEL` | Qwen fallback image generation model | `qwen-image-3.0` |
+| `QWEN_IMAGE_REDRAW_MODEL` | Image Studio fallback redraw model | `qwen-image-3.0-pro` |
 | `QWEN_VL_MODEL` | Vision-language analysis model | `qwen-vl-max` |
 | `SD_ENABLED` / `SD_API_URL` | Local Stable Diffusion WebUI fallback toggle & URL | `True` / `http://127.0.0.1:7860` |
 | `DIAGRAM_PARALLEL_WORKERS` | Concurrent technical diagram rendering threads | `5` |
 | `ENABLE_FACT_SEARCH` / `MAX_FACT_SNIPPETS` | Live web fact grounding toggle & snippet limit | `True` / `4` |
 | `HOTSPOT_CACHE_TTL_SECONDS` | Hotspot source cache TTL (seconds) | `60` |
-| `MAX_TOPICS_PER_RUN` / `MAX_AIKEPU_PER_RUN` | Max generated articles per run | `3` / `1` |
+| `MAX_TOPICS_PER_RUN` / `MAX_AIKEPU_PER_RUN` | Max generated articles per run | `1` / `1` |
 | `KNOWLEDGE_TREE` | Default tree pack (`_active.txt` takes precedence if present) | `aikepu` |
 | `GITHUB_TOKEN` | Optional GitHub token for higher API rate limits | `""` |
 | `QYWECHAT_WEBHOOK` | Enterprise WeChat group alert webhook URL | `""` |

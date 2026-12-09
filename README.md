@@ -82,7 +82,7 @@ flowchart TD
 ### 3. 资料照片、项目截图与技术图表
 
 - 热点和每日小知识按正文中的拍摄对象检索 Openverse 照片。例如，`【此处插入配图：rooftop solar panels】` 会检索屋顶光伏板。图下注明作品名、作者、许可和原始作品页，等比缩放保留水印与完整画面。
-- 单个段落找不到合适照片时，调用通义万相或已启用的本地 Stable Diffusion 补图，图下标明「AI 示意图」。封面优先用实图；复用 AI 图时，标识直接写在封面上。生图也失败时略过该插图，封面仍缺失时使用带公众号名的标题卡。GitHub 文章优先使用项目原图和截图，体系科普使用固定封面和图表。
+- 单个段落找不到合适照片（或启用热点 `use_ai_first` 模式）时，优先调用 Google Gemini `Nano Banana 2.1`（失败自动降级通义万相或已启用的本地 Stable Diffusion）生成封面、原理图解或纯视觉概念插画，并按来源标明「AI 示意图」或「封面由 AI 生成」。封面优先用实图或独立无字封面；生图也失败或超过配额时转零成本结构化卡片/无字靛蓝封面。GitHub 文章优先使用项目原图和截图，体系科普使用固定封面和原理图解/图表。
 - **多模态技术图表与公式渲染 (`utils/diagram_gen.py`)**：支持并行渲染（默认 `DIAGRAM_PARALLEL_WORKERS=5`），自动处理微信富文本对透明 PNG 背景的黑底兼容性问题：
   - **高保真模态**：`Mermaid`（`mermaid.ink` 在线渲染 + 本地 [`utils/html_render.py`](utils/html_render.py) Selenium 无头浏览器降级）、`HTML + Tailwind + KaTeX`（复杂数学公式与高定信息卡片）。
   - **轻量兜底模态**：`Graphviz DOT`（[`utils/lite_render.py`](utils/lite_render.py)）与 `Matplotlib` 结构体卡片（公式卡、对比卡、总结卡），统一采用 Linear Modern Light（`#FFFFFF` / `#F8F9FB` / `#4F5BD5`）浅色专业配色。
@@ -115,7 +115,7 @@ flowchart TD
 | **`console`** | 总控 (Console) | 4 类工作流一键切换、启动/暂停/恢复/强停、缓存预热、Prompt Cache 遥测条、4 阶段 Pipeline 进度条、Timeline 手风琴日志 / Raw 日志流、知识图谱进度卡与 Live Pulse |
 | **`graph`** | 图谱 (Graph) | 知识图谱 DAG 拓扑浏览、1-4 阶梯筛选、垂直领域主题包热切换、自定义图谱 JSON 导入、微信已发记录同步、节点抽屉单篇“立即撰写”与状态标记 |
 | **`audit`** | 审稿 (Audit) | HITL 质量门禁工作台（全部 / 待核准 / 已通过 / 待推送 / 已推送）、移动端感官级 HTML 全文预览、一键核准并同步微信草稿箱、历史条目批量清理 |
-| **`image`** | 配图 (Studio) | 输入微信文章 URL 自动解析并执行合规重构重绘（`Qwen-Image-3.0-Pro`）、Markdown 配图指令自动提取、本地图片拖拽上传与 1:1 手机端微信排版预览 |
+| **`image`** | 配图 (Studio) | 输入微信文章 URL 自动解析并执行合规重构重绘（优先 `Nano Banana 2.1`，降级 `Qwen-Image-3.0-Pro`）、Markdown 配图指令自动提取、本地图片拖拽上传与 1:1 手机端微信排版预览 |
 | **`ops`** | 运维 (Ops) | 包含 3 个运维子面板：**信源矩阵**（12 路热点源实时连通性探针）、**定时任务**（4 类工作流 APScheduler Cron 可视化配置）、**系统配置**（API Key、模型路由、图表并发数、SD 开关热更新） |
 
 ---
@@ -144,7 +144,7 @@ wechat_auto_publish/
 ├── tools/                         # 零访谈账号分析 (analyze_account.py) 与图谱构建工具 (build_knowledge_tree.py)
 ├── prompts/                       # 分工作流与分领域 Writing Skill 提示词 (hotspots/aikepu/daily_knowledge/law/tax)
 ├── utils/
-│   ├── image_handler.py           # Qwen-Image-3.0 -> Local SD -> Pillow 兜底生图管线
+│   ├── image_handler.py           # Nano Banana 2.1 -> Qwen-Image-3.0 -> Local SD -> Pillow 兜底生图管线
 │   ├── diagram_gen.py             # Mermaid / HTML+KaTeX / Graphviz / Matplotlib 多模态图表并行引擎
 │   ├── lite_render.py / html_render.py  # 轻量矢量卡片与无头浏览器截图渲染器
 │   ├── image_prompt_gen.py / image_filter.py  # 配图提示词生成与视觉筛选辅助模块
@@ -184,7 +184,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-编辑 `.env`，填入写作使用的 **LLM API Key** 和微信公众号的 **AppID / AppSecret**。Openverse 照片检索可匿名使用。通义万相自动补图及 Image Studio 重绘使用 **DashScope Key**。
+编辑 `.env`，填入写作使用的 **LLM API Key** 和微信公众号的 **AppID / AppSecret**。Openverse 照片检索可匿名使用。配置 **Gemini API Key**（或私有生图服务 `GEMINI_IMAGE_SERVICE_URL`）启用主力 `Nano Banana 2.1` 生图，设置 **DashScope Key** 可启用通义万相降级补图与视觉辅助。
 
 > [!NOTE]
 > **微信公众号 IP 白名单提示**：在微信公众号后台 **「设置与开发」→「基本配置」** 中，务必将当前运行机器或云服务器的公网出口 IP 加入**公众号 API IP 白名单**，否则 `access_token` 获取与草稿箱同步接口将被微信拦截。
@@ -233,16 +233,20 @@ python tools/build_knowledge_tree.py
 | `LLM_API_KEY` / `LLM_API_KEYS` | LLM 密钥 / 逗号分隔多 Key 自动轮换池 | `""` |
 | `LLM_BASE_URL` | OpenAI 兼容接口基址 | `https://api.deepseek.com` |
 | `LLM_MODEL` | 主写作与调度模型 | `deepseek-v4-flash` |
-| `LLM_TEMPERATURE` / `LLM_MAX_TOKENS` | 采样温度与最大输出长度 | `0.75` / `8192` |
+| `LLM_TEMPERATURE` / `LLM_MAX_TOKENS` | 采样温度与最大输出长度 | `0.75` / `16384` |
+| `IMAGE_PROVIDER` / `IMAGE_GEN_MODEL` | 云端生图路由与默认主引擎 | `auto` / `gemini-nano-banana-2.1` |
+| `GEMINI_API_KEY` / `GEMINI_IMAGE_SERVICE_URL` | Gemini 直连密钥或私有 Edge 生图微服务地址 | `""` / `""` |
+| `MAX_AI_IMAGES_PER_ARTICLE` / `AI_IMAGE_DAILY_LIMIT` | 单篇文章与每日云端 AI 生图硬上限（兼容旧名 `QWEN_IMAGE_DAILY_LIMIT`） | `4` / `6` |
+| `AI_IMAGE_MIN_INTERVAL` / `AI_IMAGE_MAX_CONCURRENCY` | 云端 AI 生图最小间隔（秒）与并发上限（兼容旧名 `QWEN_IMAGE_*`） | `4.0` / `1` |
 | `DASHSCOPE_API_KEY` / `DASHSCOPE_API_KEYS` | 阿里云百炼 Key / 逗号分隔多 Key 轮换池 | `""` |
-| `IMAGE_GEN_MODEL` / `QWEN_IMAGE_MODEL` | AI 配图默认模型 | `qwen-image-3.0` |
-| `QWEN_IMAGE_REDRAW_MODEL` | Image Studio 合规重绘模型 | `qwen-image-3.0-pro` |
+| `QWEN_IMAGE_MODEL` | 通义万相降级生图模型 | `qwen-image-3.0` |
+| `QWEN_IMAGE_REDRAW_MODEL` | Image Studio 降级重绘模型 | `qwen-image-3.0-pro` |
 | `QWEN_VL_MODEL` | 多模态视觉分析模型 | `qwen-vl-max` |
 | `SD_ENABLED` / `SD_API_URL` | 本地 Stable Diffusion 备选生图开关与地址 | `True` / `http://127.0.0.1:7860` |
 | `DIAGRAM_PARALLEL_WORKERS` | 多模态技术图表并行渲染线程数 | `5` |
 | `ENABLE_FACT_SEARCH` / `MAX_FACT_SNIPPETS` | 实时联网事实搜索开关与最大参考片段数 | `True` / `4` |
 | `HOTSPOT_CACHE_TTL_SECONDS` | 热点缓存有效时长（秒） | `60` |
-| `MAX_TOPICS_PER_RUN` / `MAX_AIKEPU_PER_RUN` | 单次运行最大成文篇数上限 | `3` / `1` |
+| `MAX_TOPICS_PER_RUN` / `MAX_AIKEPU_PER_RUN` | 单次运行最大成文篇数上限 | `1` / `1` |
 | `KNOWLEDGE_TREE` | 默认知识图谱包（亦可由 `data/knowledge_trees/_active.txt` 覆盖） | `aikepu` |
 | `GITHUB_TOKEN` | GitHub API 可选访问令牌（提升搜索限额） | `""` |
 | `QYWECHAT_WEBHOOK` | 企业微信群机器人通知 Webhook | `""` |

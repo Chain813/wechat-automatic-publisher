@@ -29,7 +29,7 @@ AutoWeChat 是企业级微信公众号 AI 全流程创作与合规发布工作�
 
 - **后端与调度**：Python 3.11+ / Flask / APScheduler / SQLAlchemy (SQLite WAL) / Loguru / Pytest
 - **LLM 与路由**：DeepSeek / OpenAI 兼容接口（Flash/Pro 分层路由 + Prompt Cache 统计 + `utils/key_pool.py` 多 Key 轮换）
-- **视觉生图**：通义万相 `Qwen-Image-3.0` / `Qwen-Image-3.0-Pro`（DashScope）+ 本地 Stable Diffusion（备选）+ Pillow Linear Light 矢量卡片兜底；`Qwen-VL-Max` 视觉辅助模块
+- **视觉生图**：Google Gemini `gemini-nano-banana-2.1`（主引擎，支持私有 Edge 生图微服务）+ 通义万相 `Qwen-Image-3.0` / `Qwen-Image-3.0-Pro`（DashScope 降级备选）+ 本地 Stable Diffusion（备选）+ Pillow Linear Light 矢量卡片兜底；`Qwen-VL-Max` 视觉辅助模块
 - **抓取与事实核查**：`trafilatura` 正文深抓 + DuckDuckGo/Bing 实时事实搜索 + Selenium / Chrome 无头截图（GitHub 页面 & HTML+KaTeX/Mermaid 降级渲染）+ Graphviz / Matplotlib 轻量图表
 - **前端控制台**：Linear Modern Light 零构建原生 ES Module（`static/js/core/` + `static/js/views/` + `tokens.css`/`components.css`/`views.css` + 4 层 CSS `.ambient-canvas`）
 - **发布集成**：微信公众号 API（草稿箱推送 + 4 层标题查重）与企业微信 Webhook 通知
@@ -60,7 +60,7 @@ AutoWeChat 是企业级微信公众号 AI 全流程创作与合规发布工作�
 ├── tools/                         # 零访谈账号分析 (`analyze_account.py`) 与图谱生成 (`build_knowledge_tree.py`)
 ├── prompts/                       # 分工作流与分领域 Writing Skill（`hotspots`/`aikepu`/`daily_knowledge`/`law`/`tax`）
 ├── utils/
-│   ├── image_handler.py           # Qwen-Image-3.0 -> Local SD -> Pillow 兜底生图链路（热点禁用 Bing 爬虫）
+│   ├── image_handler.py           # Gemini Nano Banana 2.1 -> Qwen-Image-3.0 -> Local SD -> Pillow 兜底生图链路（热点禁用 Bing 爬虫）
 │   ├── diagram_gen.py             # Mermaid / HTML+KaTeX / Graphviz / Matplotlib 并行图表引擎
 │   ├── lite_render.py / html_render.py  # 轻量卡片渲染器 & 无头浏览器渲染器
 │   ├── image_prompt_gen.py / image_filter.py  # Image Studio 提示词提取与视觉筛选辅助模块
@@ -133,7 +133,7 @@ AutoWeChat 是企业级微信公众号 AI 全流程创作与合规发布工作�
 ### 修改配图与图表策略
 
 - 热点和每日小知识自动配图：`utils/source_photos.py` 检索开放许可照片，`core/shared/article_photos.py` 完成上传、署名和封面。
-- AI 配图工具：`utils/image_handler.py` 中的 `download_image()` / `download_cover_image()`（`Qwen-Image-3.0` → 本地 SD → Pillow 矢量卡片）
+- AI 配图工具：`utils/image_handler.py` 中的 `download_image()` / `download_cover_image()` / `generate_nano_banana_diagram()` / `generate_jiyan_cover()`（`Gemini Nano Banana 2.1` → `Qwen-Image-3.0` → 本地 SD → Pillow 矢量卡片）
 - 视觉辅助评估模块：`utils/image_filter.py` 的 `evaluate_image()` / `evaluate_image_with_qwen_vl()`
 - 技术图表渲染：`utils/diagram_gen.py`（Mermaid / HTML+KaTeX / Graphviz / Matplotlib）与 `utils/lite_render.py`
 - GitHub 配图管线：`core/github/workflow.py` 的 `_ensure_deep_images()`
